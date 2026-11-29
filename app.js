@@ -1,14 +1,6 @@
 (()=>{
 'use strict';
 
-/* =========================================
- VITÓRIA RADAR V12
- GEOMETRIA PREDITIVA EXPERIMENTAL
- CONTINUIDADE / RETORNO / ALTERNÂNCIA
- INVERSÃO FÍSICA DOS VIZINHOS
- ANÁLISES ESTATÍSTICAS OCULTAS
-========================================= */
-
 const KEY='vitoria-radar-v1';
 
 const WHEEL=[
@@ -65,7 +57,9 @@ n===0?'zero':RED.has(n)?'red':'black';
 const ball=n=>
 `<span class="ball ${color(n)}">${n}</span>`;
 
-/* IMPORTAÇÃO */
+/* =====================================
+ IMPORTAÇÃO
+===================================== */
 
 function parse(text,newest){
 
@@ -87,7 +81,9 @@ return newest?numbers.reverse():numbers;
 
 }
 
-/* GEOMETRIA FÍSICA */
+/* =====================================
+ VIZINHOS FÍSICOS
+===================================== */
 
 function wheelNumber(n,step){
 
@@ -105,7 +101,7 @@ return NUMBERS.filter(n=>n%10===t);
 
 }
 
-function physicalStep(direction,inverted){
+function physicalStep(direction,inverted=false){
 
 const step=direction==='clockwise'?1:-1;
 
@@ -116,7 +112,7 @@ return inverted?-step:step;
 function physicalNeighbor(
 number,
 direction,
-inverted,
+inverted=false,
 distance=1
 ){
 
@@ -127,14 +123,79 @@ physicalStep(direction,inverted)*distance
 
 }
 
-function buildJump(n,distance,inverted=false){
+/* =====================================
+ CORREÇÃO V13
+
+ O LADO DO SORTEADO É FIXO.
+ O SENTIDO ALTERA SOMENTE O VIZINHO.
+===================================== */
+
+function fixedSide(index,firstSide='left'){
+
+return index%2===0
+?firstSide
+:firstSide==='left'?'right':'left';
+
+}
+
+function sideDirection(side,leftDirection){
+
+return side==='left'
+?leftDirection
+:opposite(leftDirection);
+
+}
+
+function terminalData(
+history,
+firstSide,
+leftDirection
+){
+
+return history.map((number,index)=>{
+
+const side=fixedSide(index,firstSide);
+
+const direction=sideDirection(
+side,leftDirection
+);
+
+const neighbor=physicalNeighbor(
+number,
+direction,
+false,
+1
+);
+
+return {
+
+index,
+number,
+neighbor,
+terminal:neighbor%10,
+direction,
+physicalDirection:direction,
+side,
+stroke:side==='left'?LEFT:RIGHT
+
+};
+
+});
+
+}
+
+/* =====================================
+ MOTOR DOS OITO SALTOS — OCULTO
+===================================== */
+
+function buildJump(n,distance,leftDirection){
 
 const left=physicalNeighbor(
-n,'counterclockwise',inverted,distance
+n,leftDirection,false,distance
 );
 
 const right=physicalNeighbor(
-n,'clockwise',inverted,distance
+n,opposite(leftDirection),false,distance
 );
 
 const leftTerminal=left%10;
@@ -149,6 +210,7 @@ n=>terminals.includes(n%10)
 );
 
 return {
+
 base:n,
 distance,
 left,
@@ -158,16 +220,15 @@ rightTerminal,
 terminals,
 coverage,
 count:coverage.length
+
 };
 
 }
 
-/* MOTOR DOS OITO SALTOS — OCULTO */
-
 function analyzeJumps(
 history,
 windowSize,
-inverted=false
+leftDirection
 ){
 
 const h=history.slice(-windowSize);
@@ -185,7 +246,7 @@ const timeline=[];
 for(let i=0;i<h.length-1;i++){
 
 const p=buildJump(
-h[i],distance,inverted
+h[i],distance,leftDirection
 );
 
 const result=h[i+1];
@@ -193,6 +254,7 @@ const terminal=result%10;
 
 const leftHit=terminal===p.leftTerminal;
 const rightHit=terminal===p.rightTerminal;
+
 const hit=leftHit||rightHit;
 
 if(hit)greens++;
@@ -204,6 +266,7 @@ if(rightHit)rightGreens++;
 totalCoverage+=p.count;
 
 timeline.push({
+
 ...p,
 index:i+1,
 result,
@@ -212,11 +275,13 @@ leftHit,
 rightHit,
 hit,
 status:hit?'GREEN':'LOSS'
+
 });
 
 }
 
 const total=greens+losses;
+
 const accuracy=percent(greens,total);
 
 const averageCoverage=
@@ -226,6 +291,7 @@ const expectedAccuracy=
 averageCoverage/37*100;
 
 return {
+
 distance,
 greens,
 losses,
@@ -239,9 +305,15 @@ averageCoverage,
 expectedAccuracy,
 difference:accuracy-expectedAccuracy,
 timeline,
+
 pending:h.length
-?buildJump(h[h.length-1],distance,inverted)
+?buildJump(
+h[h.length-1],
+distance,
+leftDirection
+)
 :null
+
 };
 
 });
@@ -276,18 +348,22 @@ n=>n%10===terminal
 
 }
 
-/* MOTOR ORIGINAL — OCULTO */
+/* =====================================
+ MOTOR ORIGINAL — OCULTO
+===================================== */
 
 function originalSelection(
 history,
 windowSize,
-inverted=false
+leftDirection
 ){
 
 if(history.length<2)return [];
 
 const ranking=rankJumps(
-analyzeJumps(history,windowSize,inverted)
+analyzeJumps(
+history,windowSize,leftDirection
+)
 );
 
 const selected=[];
@@ -299,14 +375,17 @@ if(!a.pending)continue;
 const p=a.pending;
 
 const candidates=[
+
 {
 terminal:p.leftTerminal,
 score:a.leftAccuracy
 },
+
 {
 terminal:p.rightTerminal,
 score:a.rightAccuracy
 }
+
 ].sort((a,b)=>b.score-a.score);
 
 for(const c of candidates){
@@ -314,7 +393,9 @@ for(const c of candidates){
 if(selected.length>=6)break;
 
 if(!selected.includes(c.terminal)){
+
 selected.push(c.terminal);
+
 }
 
 }
@@ -323,15 +404,18 @@ if(selected.length>=6)break;
 
 }
 
-const freq=frequency(history,windowSize)
-.sort((a,b)=>b.count-a.count);
+const freq=frequency(
+history,windowSize
+).sort((a,b)=>b.count-a.count);
 
 for(const f of freq){
 
 if(selected.length>=6)break;
 
 if(!selected.includes(f.terminal)){
+
 selected.push(f.terminal);
+
 }
 
 }
@@ -340,13 +424,15 @@ return selected;
 
 }
 
-/* MOTOR DE PONTUAÇÃO — OCULTO */
+/* =====================================
+ MOTOR DE PONTUAÇÃO — OCULTO
+===================================== */
 
 function scoreTerminals(
 history,
 windowSize,
 mode,
-inverted=false
+leftDirection
 ){
 
 if(history.length<2)return [];
@@ -354,16 +440,22 @@ if(history.length<2)return [];
 const h=history.slice(-windowSize);
 
 const ranking=rankJumps(
-analyzeJumps(h,windowSize,inverted)
+analyzeJumps(
+h,windowSize,leftDirection
+)
 );
 
 const scores=TERMINALS.map(terminal=>({
+
 terminal,
 score:0
+
 }));
 
 const add=(t,value)=>{
+
 scores[t].score+=value;
+
 };
 
 for(let i=0;i<ranking.length;i++){
@@ -373,6 +465,7 @@ const a=ranking[i];
 if(!a.pending)continue;
 
 const p=a.pending;
+
 const rankWeight=(8-i)/8;
 
 let leftScore;
@@ -422,29 +515,37 @@ a.terminal-b.terminal
 
 }
 
-/* MOTOR DE TRANSIÇÃO — OCULTO */
+/* =====================================
+ MOTOR DE TRANSIÇÃO — OCULTO
+===================================== */
 
 function transitionSelection(
 history,
 windowSize,
-inverted=false
+leftDirection
 ){
 
 if(history.length<2)return [];
 
 const h=history.slice(-windowSize);
+
 const last=h[h.length-1];
+
 const terminal=last%10;
 
 const scores=TERMINALS.map(t=>({
+
 terminal:t,
 score:0
+
 }));
 
 for(let i=0;i<h.length-1;i++){
 
 const current=h[i];
+
 const next=h[i+1]%10;
+
 const weight=1+i/h.length;
 
 if(current===last){
@@ -460,7 +561,7 @@ scores[next].score+=weight;
 }
 
 originalSelection(
-h,windowSize,inverted
+h,windowSize,leftDirection
 ).forEach((t,i)=>{
 
 scores[t].score+=(6-i)*.1;
@@ -476,15 +577,19 @@ a.terminal-b.terminal
 
 }
 
-/* MOTOR DE RECÊNCIA — OCULTO */
+/* =====================================
+ MOTOR DE RECÊNCIA — OCULTO
+===================================== */
 
 function recentSelection(history,windowSize){
 
 const h=history.slice(-windowSize);
 
 const scores=TERMINALS.map(terminal=>({
+
 terminal,
 score:0
+
 }));
 
 h.forEach((n,i)=>{
@@ -504,13 +609,15 @@ a.terminal-b.terminal
 
 }
 
-/* MOTOR DIRECIONAL — OCULTO */
+/* =====================================
+ MOTOR DIRECIONAL — OCULTO
+===================================== */
 
 function directionalSelection(
 history,
 windowSize,
-inverted,
-firstDirection,
+leftDirection,
+firstSide,
 offset=0
 ){
 
@@ -521,8 +628,10 @@ const h=history.slice(-windowSize);
 const start=offset+history.length-h.length;
 
 const scores=TERMINALS.map(terminal=>({
+
 terminal,
 score:0
+
 }));
 
 const stats=DISTANCES.map(distance=>{
@@ -532,16 +641,20 @@ let total=0;
 
 for(let i=0;i<h.length-1;i++){
 
-const direction=(start+i)%2===0
-?firstDirection
-:opposite(firstDirection);
+const side=fixedSide(start+i,firstSide);
+
+const direction=sideDirection(
+side,leftDirection
+);
 
 const neighbor=physicalNeighbor(
-h[i],direction,inverted,distance
+h[i],direction,false,distance
 );
 
 if(neighbor%10===h[i+1]%10){
+
 hits++;
+
 }
 
 total++;
@@ -549,22 +662,28 @@ total++;
 }
 
 return {
+
 distance,
 accuracy:percent(hits,total)
+
 };
 
 });
 
 const last=h[h.length-1];
 
-const direction=(start+h.length-1)%2===0
-?firstDirection
-:opposite(firstDirection);
+const side=fixedSide(
+start+h.length-1,firstSide
+);
+
+const direction=sideDirection(
+side,leftDirection
+);
 
 for(const a of stats){
 
 const neighbor=physicalNeighbor(
-last,direction,inverted,a.distance
+last,direction,false,a.distance
 );
 
 scores[neighbor%10].score+=a.accuracy;
@@ -572,7 +691,7 @@ scores[neighbor%10].score+=a.accuracy;
 }
 
 originalSelection(
-h,windowSize,inverted
+h,windowSize,leftDirection
 ).forEach((t,i)=>{
 
 scores[t].score+=(6-i)*.1;
@@ -589,6 +708,7 @@ a.terminal-b.terminal
 }
 
 const MODES=[
+
 'ORIGINAL',
 'BILATERAL',
 'INDIVIDUAL',
@@ -597,21 +717,22 @@ const MODES=[
 'TRANSICAO',
 'RECENCIA',
 'DIRECIONAL'
+
 ];
 
 function selectByMode(
 history,
 windowSize,
 mode,
-inverted,
-firstDirection,
+leftDirection,
+firstSide,
 offset=0
 ){
 
 if(mode==='ORIGINAL'){
 
 return originalSelection(
-history,windowSize,inverted
+history,windowSize,leftDirection
 );
 
 }
@@ -619,7 +740,7 @@ history,windowSize,inverted
 if(mode==='TRANSICAO'){
 
 return transitionSelection(
-history,windowSize,inverted
+history,windowSize,leftDirection
 );
 
 }
@@ -637,20 +758,22 @@ if(mode==='DIRECIONAL'){
 return directionalSelection(
 history,
 windowSize,
-inverted,
-firstDirection,
+leftDirection,
+firstSide,
 offset
 );
 
 }
 
 return scoreTerminals(
-history,windowSize,mode,inverted
+history,windowSize,mode,leftDirection
 );
 
 }
 
-/* VALIDAÇÃO ESTATÍSTICA CRONOLÓGICA */
+/* =====================================
+ VALIDAÇÃO ESTATÍSTICA CRONOLÓGICA
+===================================== */
 
 function evaluateReference(
 history,
@@ -658,8 +781,8 @@ windowSize,
 mode,
 start,
 end,
-inverted,
-firstDirection,
+leftDirection,
+firstSide,
 offset=0
 ){
 
@@ -679,8 +802,8 @@ const terminals=selectByMode(
 previous,
 windowSize,
 mode,
-inverted,
-firstDirection,
+leftDirection,
+firstSide,
 offset+i-windowSize
 );
 
@@ -700,11 +823,13 @@ else losses++;
 totalCoverage+=coverage.length;
 
 timeline.push({
+
 index:i,
 result,
 terminals,
 hit,
 status:hit?'GREEN':'LOSS'
+
 });
 
 }
@@ -712,27 +837,33 @@ status:hit?'GREEN':'LOSS'
 const total=greens+losses;
 
 return {
+
 windowSize,
 mode,
 greens,
 losses,
 total,
 accuracy:percent(greens,total),
+
 expectedAccuracy:total
 ?totalCoverage/total/37*100
 :0,
+
 timeline
+
 };
 
 }
 
-/* BUSCA DE REFERÊNCIA */
+/* =====================================
+ BUSCA DE REFERÊNCIA HISTÓRICA
+===================================== */
 
 function findBestReference(
 history,
 analysisWindow,
-inverted,
-firstDirection
+leftDirection,
+firstSide
 ){
 
 const h=history.slice(-analysisWindow);
@@ -752,14 +883,16 @@ for(const windowSize of candidateWindows){
 for(const mode of MODES){
 
 const training=evaluateReference(
+
 h,
 windowSize,
 mode,
 windowSize,
 split,
-inverted,
-firstDirection,
+leftDirection,
+firstSide,
 offset
+
 );
 
 if(training.total<5)continue;
@@ -786,12 +919,14 @@ a.windowSize-b.windowSize
 if(!candidates.length){
 
 return {
+
 qualified:false,
 reason:'Histórico insuficiente',
 terminals:[],
 numbers:[],
 accuracy:null,
 total:0
+
 };
 
 }
@@ -799,23 +934,27 @@ total:0
 const best=candidates[0];
 
 const validation=evaluateReference(
+
 h,
 best.windowSize,
 best.mode,
 split,
 h.length,
-inverted,
-firstDirection,
+leftDirection,
+firstSide,
 offset
+
 );
 
 const terminals=selectByMode(
+
 h,
 best.windowSize,
 best.mode,
-inverted,
-firstDirection,
+leftDirection,
+firstSide,
 offset
+
 );
 
 const numbers=NUMBERS.filter(
@@ -835,32 +974,26 @@ return {
 qualified,
 
 reason:validation.total<MIN_TESTS
+
 ?'Aguardando mais avaliações'
+
 :validation.accuracy<=META
+
 ?'Referência abaixo da meta'
+
 :'Referência histórica aprovada',
 
 terminals,
 numbers,
-
 accuracy:validation.accuracy,
-
 total:validation.total,
-
 greens:validation.greens,
-
 losses:validation.losses,
-
 mode:best.mode,
-
 windowSize:best.windowSize,
-
 training:best,
-
 validation,
-
 candidates,
-
 expectedAccuracy:numbers.length/37*100
 
 };
@@ -868,54 +1001,7 @@ expectedAccuracy:numbers.length/37*100
 }
 
 /* =====================================
- GEOMETRIA FÍSICA DOS TERMINAIS
-===================================== */
-
-function terminalData(
-history,
-firstDirection,
-leftDirection,
-inverted
-){
-
-return history.map((number,index)=>{
-
-const direction=index%2===0
-?firstDirection
-:opposite(firstDirection);
-
-const physicalDirection=inverted
-?opposite(direction)
-:direction;
-
-const side=physicalDirection===leftDirection
-?'left'
-:'right';
-
-const neighbor=physicalNeighbor(
-number,
-direction,
-inverted,
-1
-);
-
-return {
-index,
-number,
-neighbor,
-terminal:neighbor%10,
-direction,
-physicalDirection,
-side,
-stroke:side==='left'?LEFT:RIGHT
-};
-
-});
-
-}
-
-/* =====================================
- NOVO MOTOR GEOMÉTRICO V12
+ MOTOR GEOMÉTRICO V13
 ===================================== */
 
 function geometryProjection(values){
@@ -936,9 +1022,7 @@ const d2=prev-third;
 const scores=TERMINALS.map(t=>({
 
 terminal:t,
-
 score:0,
-
 reasons:[]
 
 }));
@@ -956,14 +1040,10 @@ scores[t].reasons.push(reason);
 }
 
 let main=null;
+
 let type='Referência histórica';
 
-/* 1 — CONTINUIDADE CONSTANTE
-
- 9 → 6 → 3 = 0
- 2 → 4 → 6 = 8
-
-*/
+/* CONTINUIDADE CONSTANTE */
 
 if(d1!==0&&d1===d2){
 
@@ -993,19 +1073,9 @@ add(third,35,'Retorno ampliado');
 
 }
 
-/* 2 — RETORNO SIMÉTRICO
+/* RETORNO SIMÉTRICO */
 
- 9 → 6 → 3 → 6 = 9
-
-*/
-
-else if(
-
-d1!==0&&
-
-d1===-d2
-
-){
+else if(d1!==0&&d1===-d2){
 
 const next=last+d1;
 
@@ -1029,29 +1099,25 @@ add(main,100,type);
 
 add(prev,45,'Retorno ao fundo');
 
-add(last-2*d1,35,'Extensão do retorno');
+add(
+last-2*d1,
+35,
+'Extensão do retorno'
+);
 
 }
 
-/* 3 — ALTERNÂNCIA
-
- 0 → 3 → 1 = 4
-
-*/
+/* ALTERNÂNCIA DE MOVIMENTOS */
 
 else if(
 
 d1!==0&&
-
 d2!==0&&
-
 Math.sign(d1)!==Math.sign(d2)
 
 ){
 
-const next=last+d2;
-
-main=mod10(next);
+main=mod10(last+d2);
 
 type='Alternância de movimentos';
 
@@ -1067,7 +1133,7 @@ mod10(last+d1),
 
 }
 
-/* 4 — REPETIÇÃO DE TERMINAL */
+/* REPETIÇÃO */
 
 else if(d1===0){
 
@@ -1091,7 +1157,7 @@ mod10(last-d2),
 
 }
 
-/* 5 — MOVIMENTO SIMPLES */
+/* CONTINUIDADE SIMPLES */
 
 else{
 
@@ -1115,13 +1181,7 @@ mod10(last+d2),
 
 }
 
-/* 6 — REPETIÇÕES HISTÓRICAS
-
- Procura sequências iguais já encerradas.
- Não utiliza resultados posteriores
- ao momento da indicação.
-
-*/
+/* REPETIÇÕES HISTÓRICAS */
 
 const matches=[];
 
@@ -1135,35 +1195,32 @@ for(let i=0;i+size<n;i++){
 
 const block=v.slice(i,i+size);
 
-const same=block.every(
+if(!block.every(
 (t,j)=>t===pattern[j]
-);
-
-if(!same)continue;
+))continue;
 
 const next=v[i+size];
 
-const weight=size*3;
-
 add(
 next,
-weight,
+size*3,
 'Bloco histórico de '+size
 );
 
 matches.push({
+
 size,
 index:i,
 pattern:[...pattern],
 next
+
 });
 
 }
 
 }
 
-/* 7 — MESMA GEOMETRIA
-       EM OUTRO NÍVEL */
+/* MESMA GEOMETRIA EM OUTRO NÍVEL */
 
 const deltas=[];
 
@@ -1199,7 +1256,7 @@ size*2,
 
 }
 
-/* 8 — TRANSIÇÕES DO TERMINAL ATUAL */
+/* TRANSIÇÕES DO TERMINAL ATUAL */
 
 for(let i=0;i<n-1;i++){
 
@@ -1215,8 +1272,7 @@ v[i+1],
 
 }
 
-/* 9 — FREQUÊNCIA RECENTE
-       CRITÉRIO DE DESEMPATE */
+/* FREQUÊNCIA RECENTE */
 
 v.slice(-10).forEach((t,i)=>{
 
@@ -1228,13 +1284,9 @@ t,
 
 });
 
-/* Mantém a regra geométrica principal.
-   Histórico auxilia na escolha dos apoios. */
-
 const ranking=scores.sort((a,b)=>
 
 b.score-a.score||
-
 a.terminal-b.terminal
 
 );
@@ -1246,29 +1298,23 @@ a=>a.terminal!==main
 ).slice(0,2).map(a=>a.terminal);
 
 const targets=unique([
-main,...supports
+
+main,
+...supports
+
 ]);
 
 return {
 
 main,
-
 supports,
-
 targets,
-
 type,
-
 sequence:v.slice(-4),
-
 last,
-
 lastDelta:d1,
-
 previousDelta:d2,
-
 ranking,
-
 matches,
 
 numbers:NUMBERS.filter(
@@ -1308,9 +1354,6 @@ const unifiedPattern=geometryProjection(
 points.map(p=>p.terminal)
 );
 
-/* A unificada prioriza o lado
-   correspondente ao próximo giro. */
-
 const active=nextSide==='left'
 ?leftProjection
 :rightProjection;
@@ -1332,9 +1375,11 @@ side:nextSide,
 unifiedPattern,
 
 type:'Próximo lado: '+(
+
 nextSide==='left'
 ?'esquerdo'
 :'direito'
+
 )
 
 };
@@ -1366,17 +1411,11 @@ const six=unique([
 return {
 
 left:leftProjection,
-
 right:rightProjection,
-
 unified,
-
 unifiedPattern,
-
 common,
-
 six,
-
 nextSide
 
 };
@@ -1385,10 +1424,6 @@ nextSide
 
 /* =====================================
  VALIDAÇÃO GEOMÉTRICA OCULTA
-
- Reconstrói as indicações em ordem
- cronológica, sem olhar o futuro.
-
 ===================================== */
 
 function evaluateGeometry(points,windowSize){
@@ -1425,25 +1460,15 @@ current.terminal
 records.push({
 
 index:current.index,
-
 number:current.number,
-
 neighbor:current.neighbor,
-
 terminal:current.terminal,
-
 side:current.side,
-
 main:projection.main,
-
 supports:[...projection.supports],
-
 type:projection.type,
-
 exact,
-
 support,
-
 hit:exact||support,
 
 status:exact
@@ -1468,20 +1493,13 @@ const support=rows.filter(
 r=>r.support
 ).length;
 
-const loss=total-exact-support;
-
 return {
 
 total,
-
 exact,
-
 support,
-
-loss,
-
+loss:total-exact-support,
 exactAccuracy:percent(exact,total),
-
 coverageAccuracy:percent(
 exact+support,total
 ),
@@ -1540,23 +1558,19 @@ const $=id=>root.getElementById(id);
 
 let state={
 
+version:13,
 seed:[],
-
 manual:[],
-
 graphWindow:20,
-
 analysisWindow:200,
 
-firstDirection:'clockwise',
+firstSide:'left',
 
-leftDirection:'counterclockwise',
-
-inverted:false
+leftDirection:'clockwise'
 
 };
 
-/* RECUPERAR HISTÓRICO */
+/* RECUPERAÇÃO E MIGRAÇÃO DA V12 */
 
 try{
 
@@ -1569,29 +1583,49 @@ Array.isArray(saved.seed)&&
 Array.isArray(saved.manual)
 ){
 
-state={
+state.seed=saved.seed.filter(valid);
 
-seed:saved.seed.filter(valid),
+state.manual=saved.manual.filter(valid);
 
-manual:saved.manual.filter(valid),
+state.graphWindow=
+WINDOWS.includes(saved.graphWindow)
+?saved.graphWindow:20;
 
-graphWindow:WINDOWS.includes(saved.graphWindow)
-?saved.graphWindow:20,
+state.analysisWindow=
+WINDOWS.includes(saved.analysisWindow)
+?saved.analysisWindow:200;
 
-analysisWindow:WINDOWS.includes(saved.analysisWindow)
-?saved.analysisWindow:200,
+if(saved.version===13){
 
-firstDirection:
+state.firstSide=saved.firstSide==='right'
+?'right':'left';
+
+state.leftDirection=
+saved.leftDirection==='counterclockwise'
+?'counterclockwise':'clockwise';
+
+}else{
+
+const oldFirst=
 saved.firstDirection==='counterclockwise'
-?'counterclockwise':'clockwise',
+?'counterclockwise':'clockwise';
 
-leftDirection:
+const oldLeft=
 saved.leftDirection==='clockwise'
-?'clockwise':'counterclockwise',
+?'clockwise':'counterclockwise';
 
-inverted:saved.inverted===true
+const effectiveFirst=saved.inverted
+?opposite(oldFirst)
+:oldFirst;
 
-};
+/* PRESERVA A DIVISÃO ANTERIOR */
+
+state.firstSide=effectiveFirst===oldLeft
+?'left':'right';
+
+state.leftDirection=oldLeft;
+
+}
 
 }
 
@@ -1606,12 +1640,7 @@ $('status').textContent=text;
 let hiddenAnalysis=null;
 
 let statisticalCache={
-key:null,
-reference:null,
-jumps:null,
-ranking:null,
-original:null,
-originalPerformance:null
+key:null
 };
 
 function commit(){
@@ -1625,8 +1654,17 @@ localStorage.getItem(KEY)||'{}'
 );
 
 localStorage.setItem(
+
 KEY,
-JSON.stringify({...saved,...state})
+
+JSON.stringify({
+
+...saved,
+...state,
+inverted:false
+
+})
+
 );
 
 }catch(e){
@@ -1663,7 +1701,9 @@ status('Texto selecionado para copiar.');
 
 }
 
-/* INDICAÇÃO ESTATÍSTICA ORIGINAL */
+/* =====================================
+ REFERÊNCIA DOS SEIS TERMINAIS
+===================================== */
 
 function renderSelection(reference,h){
 
@@ -1704,7 +1744,7 @@ ${reference.accuracy.toFixed(1)}%
 </div>
 
 <small>
-${reference.total} avaliações de validação
+${reference.total} avaliações históricas
 </small>
 
 </div>
@@ -1740,8 +1780,12 @@ Copiar números
 </button>
 
 <p class="note">
+
 ${reference.numbers.length} números cobertos.
-Taxa histórica não garante o próximo giro.
+
+Desempenho histórico não garante
+o próximo giro.
+
 </p>
 
 `;
@@ -1757,7 +1801,7 @@ copyText(reference.numbers.join(' '));
 }
 
 /* =====================================
- NOVA INDICAÇÃO EM CADA GEOMETRIA
+ PROJEÇÃO GEOMÉTRICA
 ===================================== */
 
 function renderProjection(
@@ -1799,7 +1843,9 @@ previousHTML=`
 
 <div class="previous">
 
-<small>Última avaliação retrospectiva</small>
+<small>
+Última avaliação retrospectiva
+</small>
 
 <span style="color:${statusColor}">
 
@@ -1869,7 +1915,9 @@ ${previousHTML}
 
 }
 
-/* CONFLUÊNCIA COMPACTA */
+/* =====================================
+ CONFLUÊNCIA COMPACTA
+===================================== */
 
 function renderConfluence(analysis){
 
@@ -1916,7 +1964,9 @@ ${common.length
 
 }
 
-/* LINHA DO TEMPO ORIGINAL */
+/* =====================================
+ LINHA DO TEMPO
+===================================== */
 
 function renderTimeline(points){
 
@@ -1931,7 +1981,7 @@ ${ball(p.number)}
 
 <small style="color:${p.stroke}">
 
-${p.physicalDirection==='clockwise'?'↷':'↶'}
+${p.direction==='clockwise'?'↷':'↶'}
 
 ${i===0?'Atual':i}
 
@@ -1946,7 +1996,7 @@ ${i===0?'Atual':i}
 }
 
 /* =====================================
- GEOMETRIAS COM PROJEÇÃO TRACEJADA
+ GRÁFICOS
 ===================================== */
 
 function renderGraph(
@@ -2052,7 +2102,7 @@ const marks=points.map((p,i)=>`
 Sorteado: ${p.number}
 Vizinho físico: ${p.neighbor}
 Terminal: ${p.terminal}
-${directionName(p.physicalDirection)}
+${directionName(p.direction)}
 
 </title>
 
@@ -2104,8 +2154,6 @@ fill="#eeeafa"
 </g>
 
 `).join('');
-
-/* PROJEÇÃO VISUAL DO PRÓXIMO PONTO */
 
 let projected='';
 
@@ -2288,11 +2336,9 @@ const allPoints=terminalData(
 
 h,
 
-state.firstDirection,
+state.firstSide,
 
-state.leftDirection,
-
-state.inverted
+state.leftDirection
 
 );
 
@@ -2308,29 +2354,17 @@ const rightPoints=points.filter(
 p=>p.side==='right'
 );
 
-/* PRÓXIMO SENTIDO FÍSICO */
+/* PRÓXIMO LADO FIXO */
 
-const nextDirection=h.length%2===0
+const nextSide=fixedSide(
+h.length,state.firstSide
+);
 
-?state.firstDirection
+/* SENTIDO INDEPENDENTE */
 
-:opposite(state.firstDirection);
-
-const nextPhysicalDirection=state.inverted
-
-?opposite(nextDirection)
-
-:nextDirection;
-
-const nextSide=
-
-nextPhysicalDirection===state.leftDirection
-
-?'left'
-
-:'right';
-
-/* ANÁLISE GEOMÉTRICA V12 */
+const nextDirection=sideDirection(
+nextSide,state.leftDirection
+);
 
 const geometry=geometryAnalysis(
 points,nextSide
@@ -2344,7 +2378,7 @@ state.graphWindow
 
 );
 
-/* MOTORES ESTATÍSTICOS OCULTOS */
+/* ANÁLISES ESTATÍSTICAS OCULTAS */
 
 const cacheKey=JSON.stringify([
 
@@ -2354,33 +2388,46 @@ h.length,
 
 state.analysisWindow,
 
-state.inverted,
+state.leftDirection,
 
-state.firstDirection
+state.firstSide
 
 ]);
 
 if(statisticalCache.key!==cacheKey){
 
 const jumps=analyzeJumps(
+
 h,
+
 state.analysisWindow,
-state.inverted
+
+state.leftDirection
+
 );
 
 const ranking=rankJumps(jumps);
 
 const original=originalSelection(
+
 h,
+
 state.analysisWindow,
-state.inverted
+
+state.leftDirection
+
 );
 
 const reference=findBestReference(
+
 h,
+
 state.analysisWindow,
-state.inverted,
-state.firstDirection
+
+state.leftDirection,
+
+state.firstSide
+
 );
 
 const originalPerformance=evaluateReference(
@@ -2398,9 +2445,9 @@ h.length-state.analysisWindow
 
 h.length,
 
-state.inverted,
+state.leftDirection,
 
-state.firstDirection,
+state.firstSide,
 
 0
 
@@ -2456,9 +2503,9 @@ $('analysis-window').value=
 
 String(state.analysisWindow);
 
-$('first-direction').value=
+$('first-side').value=
 
-state.firstDirection;
+state.firstSide;
 
 $('left-direction').value=
 
@@ -2484,20 +2531,13 @@ $('unified-right').textContent=
 
 '● '+directionName(opposite(state.leftDirection));
 
-$('invert').textContent=state.inverted
+$('invert').textContent=
 
-?'↔ Vizinho físico: INVERTIDO'
-
-:'↔ Vizinho físico: NORMAL';
-
-$('invert').classList.toggle(
-'active-invert',
-state.inverted
-);
+'↔ Inverter somente os vizinhos';
 
 $('next-direction').textContent=
 
-directionName(nextPhysicalDirection);
+directionName(nextDirection);
 
 $('next-direction').style.color=
 
@@ -2512,26 +2552,39 @@ $('physical-check').innerHTML=lastPoint?`
 <div class="physical-result">
 
 <div>
+
 <small>Sorteado</small>
+
 ${ball(lastPoint.number)}
+
 </div>
 
 <span>→</span>
 
 <div>
+
 <small>Vizinho físico</small>
+
 <strong style="color:${lastPoint.stroke}">
+
 ${lastPoint.neighbor}
+
 </strong>
+
 </div>
 
 <span>→</span>
 
 <div>
+
 <small>Terminal</small>
+
 <strong style="color:${lastPoint.stroke}">
+
 ${lastPoint.terminal}
+
 </strong>
+
 </div>
 
 </div>
@@ -2582,8 +2635,6 @@ renderLatest('left',leftPoints);
 
 renderLatest('right',rightPoints);
 
-/* INDICAÇÕES GEOMÉTRICAS */
-
 renderProjection(
 
 'projection-left',
@@ -2624,7 +2675,9 @@ renderConfluence(geometry);
 
 }
 
-/* TECLADO */
+/* =====================================
+ TECLADO
+===================================== */
 
 for(let n=0;n<=36;n++){
 
@@ -2667,7 +2720,9 @@ $('input').value='';
 commit();
 
 status(
+
 state.seed.length+' resultados importados.'
+
 );
 
 }catch(e){
@@ -2688,11 +2743,9 @@ state.manual=[];
 
 state.graphWindow=20;
 
-state.firstDirection='clockwise';
+state.firstSide='left';
 
 state.leftDirection='clockwise';
-
-state.inverted=false;
 
 commit();
 
@@ -2758,15 +2811,25 @@ commit();
 
 };
 
-/* SENTIDOS */
+/* =====================================
+ CONTROLES CORRIGIDOS V13
+===================================== */
 
-$('first-direction').onchange=e=>{
+/* ESTE CONTROLE DEFINE O QUADRO
+   DO PRIMEIRO GIRO IMPORTADO */
 
-state.firstDirection=e.target.value;
+$('first-side').onchange=e=>{
+
+state.firstSide=e.target.value==='right'
+?'right':'left';
 
 commit();
 
+status('Quadro inicial alterado.');
+
 };
+
+/* ALTERA SOMENTE O VIZINHO */
 
 $('left-direction').onchange=e=>{
 
@@ -2774,33 +2837,44 @@ state.leftDirection=e.target.value;
 
 commit();
 
+status(
+
+'Vizinho alterado. Sorteados preservados.'
+
+);
+
 };
 
 $('right-direction').onchange=e=>{
 
-state.leftDirection=
-
-opposite(e.target.value);
-
-commit();
-
-};
-
-/* INVERSÃO FÍSICA REAL */
-
-$('invert').onclick=()=>{
-
-state.inverted=!state.inverted;
+state.leftDirection=opposite(
+e.target.value
+);
 
 commit();
 
 status(
 
-state.inverted
+'Vizinho alterado. Sorteados preservados.'
 
-?'Vizinhos físicos invertidos.'
+);
 
-:'Vizinhos físicos restaurados.'
+};
+
+/* INVERTE OS DOIS SENTIDOS
+   SEM MOVER OS SORTEADOS */
+
+$('invert').onclick=()=>{
+
+state.leftDirection=opposite(
+state.leftDirection
+);
+
+commit();
+
+status(
+
+'Vizinhos invertidos. Quadros preservados.'
 
 );
 
@@ -2813,7 +2887,7 @@ render();
 }
 
 /* =====================================
- INTERFACE V12
+ INTERFACE
 ===================================== */
 
 const OPTIONS=WINDOWS.map(n=>`
@@ -2841,6 +2915,7 @@ const VIEW=`
 <style>
 
 :host{
+
 display:block;
 position:fixed;
 inset:0;
@@ -2850,59 +2925,76 @@ background:#100d20;
 color:#eeeafa;
 font:14px/1.45 system-ui,sans-serif;
 color-scheme:dark;
+
 }
 
 *{box-sizing:border-box}
 
 main{
+
 max-width:950px;
 margin:auto;
 padding:10px;
+
 }
 
 header{
+
 display:flex;
 justify-content:space-between;
 align-items:center;
 margin-bottom:12px;
+
 }
 
 h1{
+
 margin:0;
 font-size:24px;
+
 }
 
 h1 span{color:#a88aff}
 
 h2{
+
 margin:0;
 font-size:12px;
 text-transform:uppercase;
 letter-spacing:.5px;
+
 }
 
 h3{
+
 text-align:center;
 font-size:12px;
 margin:5px 0 10px;
+
 }
 
 small{
+
 color:#b7aacd;
 font-size:10px;
+
 }
 
 button,select,textarea{
+
 font:inherit;
 color:#eeeafa;
 background:#201932;
 border:1px solid #443758;
 border-radius:8px;
+
 }
 
 button,select{
+
 min-height:40px;
 padding:8px;
+
 }
 
 button{cursor:pointer}
@@ -2910,59 +3002,76 @@ button{cursor:pointer}
 button:disabled{opacity:.4}
 
 .primary{
+
 background:#7650e7;
 border-color:#a88aff;
+
 }
 
 .full{
+
 width:100%;
 margin-top:6px;
+
 }
 
 .panel{
+
 padding:12px;
 background:#181227;
 border:1px solid #30263f;
 border-radius:12px;
 margin-bottom:10px;
+
 }
 
 .head{
+
 display:flex;
 justify-content:space-between;
 align-items:center;
 flex-wrap:wrap;
 gap:6px;
 margin-bottom:10px;
+
 }
 
 textarea{
+
 width:100%;
 min-height:75px;
 padding:10px;
 resize:vertical;
+
 }
 
 .actions{
+
 display:flex;
 flex-wrap:wrap;
 gap:6px;
 margin-top:7px;
+
 }
 
 .actions select{
+
 flex:1;
 min-width:0;
+
 }
 
 #status{
+
 min-height:18px;
 margin:7px 0;
 color:#d5b9ff;
 font-size:11px;
+
 }
 
 .ball{
+
 display:inline-flex;
 justify-content:center;
 align-items:center;
@@ -2973,116 +3082,152 @@ border:1px solid #665c7b;
 font-size:12px;
 font-weight:700;
 flex:none;
+
 }
 
 .ball.red,.keys .red{
+
 background:#be2044;
 border-color:#d34665;
+
 }
 
 .ball.black,.keys .black{
+
 background:#211b32;
 border-color:#665c7b;
+
 }
 
 .ball.zero,.keys .zero{
+
 background:#007d62;
 border-color:#22ac8c;
+
 }
 
 .keys{
+
 display:grid;
 grid-template-columns:repeat(7,minmax(0,1fr));
 gap:5px;
 margin-top:10px;
+
 }
 
 .keys button{
+
 min-height:42px;
 font-size:15px;
 font-weight:700;
+
 }
 
 .stat-row{
+
 display:grid;
 grid-template-columns:repeat(3,minmax(0,1fr));
 gap:6px;
 margin:8px 0;
+
 }
 
 .stat-row>div{
+
 padding:8px 3px;
 text-align:center;
 background:#20192f;
 border-radius:8px;
+
 }
 
 .stat-row strong{
+
 display:block;
 font-size:23px;
 margin-top:4px;
+
 }
 
 #next-direction{
+
 font-size:12px;
 margin-top:12px;
+
 }
 
 .waiting{
+
 text-align:center;
 padding:15px 8px;
 border:1px solid #66513b;
 background:#292136;
 border-radius:9px;
+
 }
 
 .waiting strong{
+
 display:block;
 font-size:12px;
 color:#ffc45e;
+
 }
 
 .waiting small{
+
 display:block;
 margin-top:7px;
+
 }
 
 .signal{
+
 text-align:center;
 padding:12px;
 background:#143b2b;
 border:1px solid #35ce83;
 border-radius:10px;
 margin-bottom:12px;
+
 }
 
 .signal-title{
+
 font-size:12px;
 font-weight:800;
 color:#7ef4b5;
+
 }
 
 .accuracy{
+
 font-size:36px;
 font-weight:900;
 color:#35ce83;
+
 }
 
 .base{
+
 display:flex;
 align-items:center;
 justify-content:center;
 gap:8px;
 margin-bottom:12px;
+
 }
 
 .targets{
+
 display:grid;
 grid-template-columns:repeat(6,minmax(0,1fr));
 gap:5px;
+
 }
 
 .target{
+
 background:#2c2045;
 border:1px solid #8064bd;
 border-radius:8px;
@@ -3091,23 +3236,29 @@ padding:10px 2px;
 font-size:32px;
 font-weight:800;
 color:#e4d5ff;
+
 }
 
 .coverage{
+
 display:flex;
 flex-wrap:wrap;
 justify-content:center;
 gap:4px;
 margin:10px 0;
+
 }
 
 .timeline{
+
 display:flex;
 flex-wrap:wrap;
 gap:5px;
+
 }
 
 .timeline-item{
+
 display:flex;
 flex-direction:column;
 align-items:center;
@@ -3115,52 +3266,68 @@ gap:3px;
 padding:4px;
 border:1px solid;
 border-radius:7px;
+
 }
 
 .timeline-item:first-child{
+
 background:#392853;
 border-width:2px;
+
 }
 
 .scroll{overflow-x:auto}
 
 .charts{
+
 display:grid;
 grid-template-columns:repeat(2,minmax(0,1fr));
 gap:7px;
+
 }
 
 .chart-card{
+
 min-width:0;
 background:#20192f;
 border:1px solid #39304e;
 border-radius:10px;
 padding:8px 4px;
 overflow:hidden;
+
 }
 
 .chart-card select{
+
 width:100%;
 font-size:11px;
+
 }
 
 .left-title,#left-direction,#left-sense,
 #last-left,#neighbor-left,#unified-left{
+
 color:#ffc45e;
+
 }
 
 .right-title,#right-direction,#right-sense,
 #last-right,#neighbor-right,#unified-right{
+
 color:#60bdf0;
+
 }
 
 .sense,.count{
+
 display:block;
 text-align:center;
 margin:5px 0;
+
 }
 
 .reference{
+
 display:flex;
 justify-content:space-between;
 align-items:center;
@@ -3170,27 +3337,27 @@ background:#20192f;
 border-radius:8px;
 margin-bottom:10px;
 font-size:11px;
+
 }
 
 .reference select{
+
 font-size:11px;
+
 }
 
 #invert{
+
 width:100%;
 margin:10px 0;
 background:#302344;
 border-color:#655087;
 font-weight:800;
-}
 
-#invert.active-invert{
-background:#61451d;
-border-color:#ffc45e;
-color:#ffc45e;
 }
 
 .physical-result{
+
 display:flex;
 align-items:center;
 justify-content:center;
@@ -3200,90 +3367,114 @@ border:1px solid #443758;
 border-radius:9px;
 padding:12px 5px;
 margin-bottom:10px;
+
 }
 
 .physical-result>div{
+
 text-align:center;
+
 }
 
 .physical-result small{
+
 display:block;
 margin-bottom:5px;
+
 }
 
 .physical-result strong{
+
 display:block;
 font-size:26px;
+
 }
 
 .physical-result>span{
+
 font-size:20px;
 color:#a49bb9;
+
 }
 
 .unified{
+
 background:#20192f;
 border:1px solid #443758;
 border-radius:10px;
 padding:8px 4px;
 margin-top:8px;
+
 }
 
 .legend{
+
 display:flex;
 justify-content:center;
 flex-wrap:wrap;
 gap:12px;
 margin:10px 0;
 font-size:11px;
+
 }
 
 .sequence{
+
 text-align:center;
 font-size:12px;
 font-weight:750;
 padding:8px 3px;
 border-top:1px solid #39304e;
 overflow-wrap:anywhere;
+
 }
 
 .latest{
+
 text-align:center;
 padding:8px 0;
+
 }
 
 .latest small{display:block}
 
 .latest strong{
+
 display:block;
 font-size:30px;
+
 }
 
 .note{
+
 text-align:center;
 color:#a49bb9;
 font-size:10px;
 line-height:1.7;
 margin:8px 0;
+
 }
 
 .empty{
+
 text-align:center;
 padding:20px 5px;
 color:#a49bb9;
 font-size:11px;
+
 }
 
-/* PROJEÇÕES V12 */
-
 .projection{
+
 border-top:1px solid #443758;
 padding:10px 3px;
 margin-top:6px;
 text-align:center;
+
 }
 
 .projection-type{
+
 font-size:11px;
 font-weight:800;
 color:#d8c9f5;
@@ -3291,77 +3482,100 @@ min-height:30px;
 display:flex;
 align-items:center;
 justify-content:center;
+
 }
 
 .pattern{
+
 font-size:11px;
 color:#b7aacd;
 margin:4px 0 8px;
+
 }
 
 .projection-row{
+
 display:grid;
 grid-template-columns:1fr 1fr;
 gap:5px;
+
 }
 
 .principal,.supports{
+
 background:#171224;
 border:1px solid #443758;
 border-radius:8px;
 padding:8px 2px;
+
 }
 
 .principal small,.supports small{
+
 display:block;
 font-size:9px;
+
 }
 
 .principal strong{
+
 display:block;
 font-size:36px;
 font-weight:900;
+
 }
 
 .supports strong{
+
 display:block;
 font-size:23px;
 font-weight:800;
 padding-top:9px;
+
 }
 
 .previous{
+
 display:flex;
 flex-direction:column;
 gap:3px;
 padding:8px 0 0;
 font-size:11px;
 font-weight:700;
+
 }
 
 .confluence-row{
+
 display:grid;
 grid-template-columns:1fr 1fr;
 gap:6px;
 margin:8px 0;
+
 }
 
 .confluence-row>div{
+
 text-align:center;
 background:#20192f;
 border:1px solid #443758;
 border-radius:8px;
 padding:9px 4px;
+
 }
 
 .confluence-row small{
+
 display:block;
+
 }
 
 .confluence-row strong{
+
 display:block;
 font-size:15px;
 margin-top:5px;
+
 }
 
 @media(max-width:600px){
@@ -3397,11 +3611,11 @@ main{padding:7px}
 <div>
 
 <h1>
-Vitória <span>Radar V12</span>
+Vitória <span>Radar V13</span>
 </h1>
 
 <small>
-Projeção geométrica automática
+Geometria com lados fixos
 </small>
 
 </div>
@@ -3423,8 +3637,11 @@ Fechar
 </div>
 
 <textarea
+
 id="input"
+
 placeholder="Cole o histórico completo"
+
 ></textarea>
 
 <div class="actions">
@@ -3538,18 +3755,26 @@ ${OPTIONS}
 <div class="reference">
 
 <label>
-Sentido do giro mais antigo
+Quadro do giro mais antigo
 </label>
 
-<select id="first-direction">
-${DIRECTIONS}
+<select id="first-side">
+
+<option value="left">
+Esquerdo
+</option>
+
+<option value="right">
+Direito
+</option>
+
 </select>
 
 </div>
 
 <button id="invert">
 
-↔ Vizinho físico: NORMAL
+↔ Inverter somente os vizinhos
 
 </button>
 
@@ -3652,6 +3877,8 @@ Segunda linha inferior: sorteados.
 Amarelo = esquerdo.
 
 Azul = direito.
+
+A inversão altera somente os vizinhos.
 
 Linha tracejada = projeção experimental.
 
