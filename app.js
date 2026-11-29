@@ -1,10 +1,9 @@
 (()=>{
 'use strict';
 
-/* VITÓRIA RADAR V10
+/* VITÓRIA RADAR V11
+   INVERSÃO FÍSICA DOS VIZINHOS
    ANÁLISES INTERNAS OCULTAS
-   SEIS TERMINAIS EXATOS
-   FILTRO DE REFERÊNCIA HISTÓRICA
 */
 
 const KEY='vitoria-radar-v1';
@@ -81,9 +80,8 @@ throw Error('Insira números de 0 a 36.');
 
 const numbers=tokens.map(Number);
 
-return newest
-?numbers.reverse()
-:numbers;
+return newest?numbers.reverse():numbers;
+
 }
 
 /* GEOMETRIA FÍSICA */
@@ -95,6 +93,7 @@ const index=WHEEL.indexOf(n);
 return WHEEL[
 ((index+step)%37+37)%37
 ];
+
 }
 
 function terminalNumbers(t){
@@ -103,10 +102,41 @@ return NUMBERS.filter(n=>n%10===t);
 
 }
 
-function buildJump(n,distance){
+/* INVERSÃO REAL DO VIZINHO */
 
-const left=wheelNumber(n,-distance);
-const right=wheelNumber(n,distance);
+function physicalStep(direction,inverted){
+
+const step=direction==='clockwise'?1:-1;
+
+return inverted?-step:step;
+
+}
+
+function physicalNeighbor(
+number,
+direction,
+inverted,
+distance=1
+){
+
+return wheelNumber(
+number,
+physicalStep(direction,inverted)*distance
+);
+
+}
+
+/* OITO SALTOS FÍSICOS */
+
+function buildJump(n,distance,inverted=false){
+
+const left=physicalNeighbor(
+n,'counterclockwise',inverted,distance
+);
+
+const right=physicalNeighbor(
+n,'clockwise',inverted,distance
+);
 
 const leftTerminal=left%10;
 const rightTerminal=right%10;
@@ -133,10 +163,13 @@ count:coverage.length
 
 }
 
-/* MOTOR ORIGINAL DOS OITO SALTOS
-   MANTIDO INTERNAMENTE */
+/* ANÁLISE INTERNA DOS OITO SALTOS */
 
-function analyzeJumps(history,windowSize){
+function analyzeJumps(
+history,
+windowSize,
+inverted=false
+){
 
 const h=history.slice(-windowSize);
 
@@ -152,7 +185,10 @@ const timeline=[];
 
 for(let i=0;i<h.length-1;i++){
 
-const p=buildJump(h[i],distance);
+const p=buildJump(
+h[i],distance,inverted
+);
+
 const result=h[i+1];
 const terminal=result%10;
 
@@ -182,7 +218,6 @@ status:hit?'GREEN':'LOSS'
 }
 
 const total=greens+losses;
-
 const accuracy=percent(greens,total);
 
 const averageCoverage=
@@ -206,7 +241,7 @@ expectedAccuracy,
 difference:accuracy-expectedAccuracy,
 timeline,
 pending:h.length
-?buildJump(h[h.length-1],distance)
+?buildJump(h[h.length-1],distance,inverted)
 :null
 };
 
@@ -214,7 +249,7 @@ pending:h.length
 
 }
 
-/* RANKING INTERNO */
+/* RANKING OCULTO */
 
 function rankJumps(analysis){
 
@@ -238,20 +273,26 @@ return TERMINALS.map(terminal=>({
 
 terminal,
 
-count:h.filter(n=>n%10===terminal).length
+count:h.filter(
+n=>n%10===terminal
+).length
 
 }));
 
 }
 
-/* MOTOR ORIGINAL DOS SEIS TERMINAIS */
+/* MOTOR ORIGINAL */
 
-function originalSelection(history,windowSize){
+function originalSelection(
+history,
+windowSize,
+inverted=false
+){
 
 if(history.length<2)return [];
 
 const ranking=rankJumps(
-analyzeJumps(history,windowSize)
+analyzeJumps(history,windowSize,inverted)
 );
 
 const selected=[];
@@ -304,17 +345,22 @@ return selected;
 
 }
 
-/* MOTOR DE PONTUAÇÃO POR TERMINAL */
+/* MOTOR DE PONTUAÇÃO */
 
-function scoreTerminals(history,windowSize,mode){
+function scoreTerminals(
+history,
+windowSize,
+mode,
+inverted=false
+){
 
 if(history.length<2)return [];
 
 const h=history.slice(-windowSize);
 
-const analysis=analyzeJumps(h,windowSize);
-
-const ranking=rankJumps(analysis);
+const ranking=rankJumps(
+analyzeJumps(h,windowSize,inverted)
+);
 
 const scores=TERMINALS.map(terminal=>({
 terminal,
@@ -332,7 +378,6 @@ const a=ranking[i];
 if(!a.pending)continue;
 
 const p=a.pending;
-
 const rankWeight=(8-i)/8;
 
 let leftScore;
@@ -369,7 +414,6 @@ a.accuracy*.4*rankWeight;
 }
 
 add(p.leftTerminal,leftScore);
-
 add(p.rightTerminal,rightScore);
 
 }
@@ -383,16 +427,18 @@ a.terminal-b.terminal
 
 }
 
-/* MOTOR DE TRANSIÇÃO DOS TERMINAIS */
+/* MOTOR DE TRANSIÇÃO */
 
-function transitionSelection(history,windowSize){
+function transitionSelection(
+history,
+windowSize,
+inverted=false
+){
 
 if(history.length<2)return [];
 
 const h=history.slice(-windowSize);
-
 const last=h[h.length-1];
-
 const terminal=last%10;
 
 const scores=TERMINALS.map(t=>({
@@ -419,7 +465,9 @@ scores[next].score+=weight;
 
 }
 
-const original=originalSelection(h,windowSize);
+const original=originalSelection(
+h,windowSize,inverted
+);
 
 original.forEach((t,i)=>{
 
@@ -436,7 +484,7 @@ a.terminal-b.terminal
 
 }
 
-/* MOTOR DE FREQUÊNCIA RECENTE */
+/* MOTOR DE RECÊNCIA */
 
 function recentSelection(history,windowSize){
 
@@ -464,6 +512,92 @@ a.terminal-b.terminal
 
 }
 
+/* MOTOR DIRECIONAL DA GEOMETRIA */
+
+function directionalSelection(
+history,
+windowSize,
+inverted,
+firstDirection,
+offset=0
+){
+
+if(history.length<2)return [];
+
+const h=history.slice(-windowSize);
+
+const start=offset+history.length-h.length;
+
+const scores=TERMINALS.map(terminal=>({
+terminal,
+score:0
+}));
+
+const stats=DISTANCES.map(distance=>{
+
+let hits=0;
+let total=0;
+
+for(let i=0;i<h.length-1;i++){
+
+const direction=(start+i)%2===0
+?firstDirection
+:opposite(firstDirection);
+
+const neighbor=physicalNeighbor(
+h[i],direction,inverted,distance
+);
+
+if(neighbor%10===h[i+1]%10){
+hits++;
+}
+
+total++;
+
+}
+
+return {
+distance,
+accuracy:percent(hits,total)
+};
+
+});
+
+const last=h[h.length-1];
+
+const direction=(start+h.length-1)%2===0
+?firstDirection
+:opposite(firstDirection);
+
+for(const a of stats){
+
+const neighbor=physicalNeighbor(
+last,direction,inverted,a.distance
+);
+
+scores[neighbor%10].score+=a.accuracy;
+
+}
+
+const original=originalSelection(
+h,windowSize,inverted
+);
+
+original.forEach((t,i)=>{
+
+scores[t].score+=(6-i)*.1;
+
+});
+
+return scores.sort((a,b)=>
+
+b.score-a.score||
+a.terminal-b.terminal
+
+).slice(0,6).map(a=>a.terminal);
+
+}
+
 /* REFERÊNCIAS INTERNAS */
 
 const MODES=[
@@ -473,42 +607,72 @@ const MODES=[
 'AJUSTADO',
 'COMBINADO',
 'TRANSICAO',
-'RECENCIA'
+'RECENCIA',
+'DIRECIONAL'
 ];
 
-function selectByMode(history,windowSize,mode){
+function selectByMode(
+history,
+windowSize,
+mode,
+inverted,
+firstDirection,
+offset=0
+){
 
 if(mode==='ORIGINAL'){
-return originalSelection(history,windowSize);
+
+return originalSelection(
+history,windowSize,inverted
+);
+
 }
 
 if(mode==='TRANSICAO'){
-return transitionSelection(history,windowSize);
+
+return transitionSelection(
+history,windowSize,inverted
+);
+
 }
 
 if(mode==='RECENCIA'){
-return recentSelection(history,windowSize);
+
+return recentSelection(
+history,windowSize
+);
+
 }
 
-return scoreTerminals(history,windowSize,mode);
+if(mode==='DIRECIONAL'){
+
+return directionalSelection(
+history,
+windowSize,
+inverted,
+firstDirection,
+offset
+);
 
 }
 
-/* TESTE CRONOLÓGICO INTERNO
+return scoreTerminals(
+history,windowSize,mode,inverted
+);
 
-   Cada indicação é construída
-   antes do resultado avaliado.
+}
 
-   A janela de treinamento não
-   inclui o resultado futuro.
-*/
+/* VALIDAÇÃO CRONOLÓGICA */
 
 function evaluateReference(
 history,
 windowSize,
 mode,
 start,
-end
+end,
+inverted,
+firstDirection,
+offset=0
 ){
 
 let greens=0;
@@ -524,7 +688,12 @@ i-windowSize,i
 );
 
 const terminals=selectByMode(
-previous,windowSize,mode
+previous,
+windowSize,
+mode,
+inverted,
+firstDirection,
+offset+i-windowSize
 );
 
 if(terminals.length!==6)continue;
@@ -569,22 +738,20 @@ timeline
 
 }
 
-/* BUSCA DA MELHOR REFERÊNCIA
+/* BUSCA DA MELHOR REFERÊNCIA */
 
-   1. Compara diferentes janelas.
-   2. Compara os sete motores.
-   3. Seleciona usando uma parte do histórico.
-   4. Valida em resultados posteriores.
-   5. Não altera a porcentagem real.
-*/
+function findBestReference(
+history,
+analysisWindow,
+inverted,
+firstDirection
+){
 
-function findBestReference(history,graphWindow){
+const h=history.slice(-analysisWindow);
 
-const h=history.slice(-graphWindow);
+const offset=history.length-h.length;
 
 const split=Math.floor(h.length*.65);
-
-const testSize=h.length-split;
 
 const candidateWindows=WINDOWS.filter(
 w=>w<=split-5
@@ -601,7 +768,10 @@ h,
 windowSize,
 mode,
 windowSize,
-split
+split,
+inverted,
+firstDirection,
+offset
 );
 
 if(training.total<5)continue;
@@ -647,13 +817,19 @@ h,
 best.windowSize,
 best.mode,
 split,
-h.length
+h.length,
+inverted,
+firstDirection,
+offset
 );
 
 const terminals=selectByMode(
 h,
 best.windowSize,
-best.mode
+best.mode,
+inverted,
+firstDirection,
+offset
 );
 
 const numbers=NUMBERS.filter(
@@ -700,35 +876,50 @@ validation,
 
 candidates,
 
-testSize,
-
 expectedAccuracy:numbers.length/37*100
 
 };
 
 }
 
-/* GEOMETRIA ORIGINAL */
+/* =====================================
+   GEOMETRIA COM INVERSÃO FÍSICA
+===================================== */
 
 function terminalData(
 history,
 firstDirection,
-leftDirection
+leftDirection,
+inverted
 ){
 
 return history.map((number,index)=>{
+
+/* SENTIDO ORIGINAL DO GIRO */
 
 const direction=index%2===0
 ?firstDirection
 :opposite(firstDirection);
 
-const side=direction===leftDirection
+/* SENTIDO FÍSICO DO VIZINHO */
+
+const physicalDirection=inverted
+?opposite(direction)
+:direction;
+
+/* CLASSIFICAÇÃO DOS GRÁFICOS */
+
+const side=physicalDirection===leftDirection
 ?'left'
 :'right';
 
-const neighbor=wheelNumber(
+/* INVERSÃO APLICADA AO NÚMERO */
+
+const neighbor=physicalNeighbor(
 number,
-direction==='clockwise'?1:-1
+direction,
+inverted,
+1
 );
 
 return {
@@ -737,6 +928,7 @@ number,
 neighbor,
 terminal:neighbor%10,
 direction,
+physicalDirection,
 side,
 stroke:side==='left'?LEFT:RIGHT
 };
@@ -775,11 +967,15 @@ seed:[],
 
 manual:[],
 
-graphWindow:70,
+graphWindow:14,
+
+analysisWindow:200,
 
 firstDirection:'clockwise',
 
-leftDirection:'counterclockwise'
+leftDirection:'counterclockwise',
+
+inverted:false
 
 };
 
@@ -803,7 +999,10 @@ seed:saved.seed.filter(valid),
 manual:saved.manual.filter(valid),
 
 graphWindow:WINDOWS.includes(saved.graphWindow)
-?saved.graphWindow:70,
+?saved.graphWindow:14,
+
+analysisWindow:WINDOWS.includes(saved.analysisWindow)
+?saved.analysisWindow:200,
 
 firstDirection:
 saved.firstDirection==='counterclockwise'
@@ -811,7 +1010,9 @@ saved.firstDirection==='counterclockwise'
 
 leftDirection:
 saved.leftDirection==='clockwise'
-?'clockwise':'counterclockwise'
+?'clockwise':'counterclockwise',
+
+inverted:saved.inverted===true
 
 };
 
@@ -824,8 +1025,6 @@ state.seed.concat(state.manual);
 
 const status=text=>
 $('status').textContent=text;
-
-/* ARMAZENAMENTO INTERNO */
 
 let hiddenAnalysis=null;
 
@@ -878,7 +1077,7 @@ status('Texto selecionado para copiar.');
 
 }
 
-/* ÚNICO QUADRO DE INDICAÇÃO */
+/* INDICAÇÃO VISÍVEL */
 
 function renderSelection(reference,h){
 
@@ -892,9 +1091,7 @@ $('selection').innerHTML=`
 AGUARDANDO REFERÊNCIA FORTE
 </strong>
 
-<small>
-${reference.reason}
-</small>
+<small>${reference.reason}</small>
 
 <small>
 Meta histórica: superior a ${META}%
@@ -988,7 +1185,7 @@ ${ball(p.number)}
 
 <small style="color:${p.stroke}">
 
-${p.direction==='clockwise'?'↷':'↶'}
+${p.physicalDirection==='clockwise'?'↷':'↶'}
 
 ${i===0?'Atual':i}
 
@@ -1002,7 +1199,7 @@ ${i===0?'Atual':i}
 
 }
 
-/* TRÊS GEOMETRIAS */
+/* GEOMETRIAS */
 
 function renderGraph(target,points,mode){
 
@@ -1048,31 +1245,19 @@ const y=t=>bottom-t*(bottom-top)/9;
 const grid=TERMINALS.map(t=>`
 
 <line
-
 x1="${padLeft}"
-
 x2="${width-padRight}"
-
 y1="${y(t)}"
-
 y2="${y(t)}"
-
 stroke="#655477"
-
 opacity=".35"
-
 />
 
 <text
-
 x="5"
-
 y="${y(t)+4}"
-
 font-size="12"
-
 fill="#a49bb9"
-
 >${t}</text>
 
 `).join('');
@@ -1080,19 +1265,12 @@ fill="#a49bb9"
 const guides=points.map((p,i)=>`
 
 <line
-
 x1="${x(i)}"
-
 x2="${x(i)}"
-
 y1="${top}"
-
 y2="${bottom}"
-
 stroke="#655477"
-
 opacity=".17"
-
 />
 
 `).join('');
@@ -1116,89 +1294,55 @@ const marks=points.map((p,i)=>`
 <title>
 
 Sorteado: ${p.number}
-
-Vizinho: ${p.neighbor}
-
+Vizinho físico: ${p.neighbor}
 Terminal: ${p.terminal}
-
-${directionName(p.direction)}
+${directionName(p.physicalDirection)}
 
 </title>
 
 ${i===points.length-1?`
 
 <circle
-
 cx="${x(i)}"
-
 cy="${y(p.terminal)}"
-
 r="10"
-
 fill="${p.stroke}"
-
 opacity=".22"
-
 />
 
 `:''}
 
 <circle
-
 cx="${x(i)}"
-
 cy="${y(p.terminal)}"
-
 r="4"
-
 fill="${p.stroke}"
-
 />
 
 <text
-
 x="${x(i)}"
-
 y="${y(p.terminal)-10}"
-
 text-anchor="middle"
-
 font-size="17"
-
 font-weight="800"
-
 fill="${p.stroke}"
-
 >${p.terminal}</text>
 
 <text
-
 x="${x(i)}"
-
 y="${bottom+25}"
-
 text-anchor="middle"
-
 font-size="13"
-
 font-weight="700"
-
 fill="${p.stroke}"
-
 >${p.neighbor}</text>
 
 <text
-
 x="${x(i)}"
-
 y="${bottom+48}"
-
 text-anchor="middle"
-
 font-size="13"
-
 fill="#eeeafa"
-
 >${p.number}</text>
 
 </g>
@@ -1248,9 +1392,7 @@ ${marks}
 ${points.map(p=>`
 
 <span style="color:${p.stroke}">
-
 ${p.terminal}
-
 </span>
 
 `).join(' · ')}
@@ -1283,7 +1425,7 @@ points.length+' giros';
 
 }
 
-/* ATUALIZAÇÃO GERAL */
+/* ATUALIZAÇÃO COMPLETA */
 
 function render(){
 
@@ -1295,7 +1437,9 @@ h,
 
 state.firstDirection,
 
-state.leftDirection
+state.leftDirection,
+
+state.inverted
 
 );
 
@@ -1311,36 +1455,49 @@ const rightPoints=points.filter(
 p=>p.side==='right'
 );
 
-/* TODAS AS ANÁLISES OCULTAS */
+/* ANÁLISES INTERNAS OCULTAS */
 
 const jumps=analyzeJumps(
-h,state.graphWindow
+h,
+state.analysisWindow,
+state.inverted
 );
 
 const ranking=rankJumps(jumps);
 
 const original=originalSelection(
-h,state.graphWindow
+h,
+state.analysisWindow,
+state.inverted
 );
 
 const reference=findBestReference(
-h,state.graphWindow
+h,
+state.analysisWindow,
+state.inverted,
+state.firstDirection
 );
 
 const originalPerformance=evaluateReference(
 
 h,
 
-state.graphWindow,
+state.analysisWindow,
 
 'ORIGINAL',
 
 Math.max(
-state.graphWindow,
-h.length-state.graphWindow
+state.analysisWindow,
+h.length-state.analysisWindow
 ),
 
-h.length
+h.length,
+
+state.inverted,
+
+state.firstDirection,
+
+0
 
 );
 
@@ -1354,11 +1511,13 @@ original,
 
 originalPerformance,
 
-reference
+reference,
+
+geometry:allPoints
 
 };
 
-/* SOMENTE INTERFACE VISÍVEL */
+/* INTERFACE VISÍVEL */
 
 $('total').textContent=h.length;
 
@@ -1371,6 +1530,10 @@ $('undo').disabled=!state.manual.length;
 $('graph-window').value=
 
 String(state.graphWindow);
+
+$('analysis-window').value=
+
+String(state.analysisWindow);
 
 $('first-direction').value=
 
@@ -1400,21 +1563,75 @@ $('unified-right').textContent=
 
 '● '+directionName(opposite(state.leftDirection));
 
+/* INDICADOR DA INVERSÃO REAL */
+
+$('invert').textContent=state.inverted
+
+?'↔ Vizinho físico: INVERTIDO'
+
+:'↔ Vizinho físico: NORMAL';
+
+$('invert').classList.toggle(
+'active-invert',
+state.inverted
+);
+
 const nextDirection=h.length%2===0
 
 ?state.firstDirection
 
 :opposite(state.firstDirection);
 
+const nextPhysicalDirection=state.inverted
+
+?opposite(nextDirection)
+
+:nextDirection;
+
 $('next-direction').textContent=
 
-directionName(nextDirection);
+directionName(nextPhysicalDirection);
 
 $('next-direction').style.color=
 
-nextDirection===state.leftDirection
+nextPhysicalDirection===state.leftDirection
 
 ?LEFT:RIGHT;
+
+/* CONFERÊNCIA DO ÚLTIMO VIZINHO */
+
+const lastPoint=allPoints[allPoints.length-1];
+
+$('physical-check').innerHTML=lastPoint?`
+
+<div class="physical-result">
+
+<div>
+<small>Sorteado</small>
+${ball(lastPoint.number)}
+</div>
+
+<span>→</span>
+
+<div>
+<small>Vizinho físico</small>
+<strong style="color:${lastPoint.stroke}">
+${lastPoint.neighbor}
+</strong>
+</div>
+
+<span>→</span>
+
+<div>
+<small>Terminal</small>
+<strong style="color:${lastPoint.stroke}">
+${lastPoint.terminal}
+</strong>
+</div>
+
+</div>
+
+`:'';
 
 renderSelection(reference,h);
 
@@ -1510,6 +1727,8 @@ state.firstDirection='clockwise';
 
 state.leftDirection='counterclockwise';
 
+state.inverted=false;
+
 commit();
 
 status('Exemplo carregado.');
@@ -1544,7 +1763,7 @@ copyText(text);
 
 };
 
-/* JANELA */
+/* JANELAS INDEPENDENTES */
 
 $('graph-window').onchange=e=>{
 
@@ -1560,7 +1779,21 @@ commit();
 
 };
 
-/* SENTIDOS */
+$('analysis-window').onchange=e=>{
+
+const n=Number(e.target.value);
+
+if(WINDOWS.includes(n)){
+
+state.analysisWindow=n;
+
+commit();
+
+}
+
+};
+
+/* SENTIDO INICIAL */
 
 $('first-direction').onchange=e=>{
 
@@ -1569,6 +1802,8 @@ state.firstDirection=e.target.value;
 commit();
 
 };
+
+/* CLASSIFICAÇÃO DOS LADOS */
 
 $('left-direction').onchange=e=>{
 
@@ -1588,13 +1823,27 @@ commit();
 
 };
 
+/* =====================================
+   BOTÃO CORRIGIDO
+   INVERTE O VIZINHO FÍSICO
+   NÃO APENAS A COR
+===================================== */
+
 $('invert').onclick=()=>{
 
-state.leftDirection=
-
-opposite(state.leftDirection);
+state.inverted=!state.inverted;
 
 commit();
+
+status(
+
+state.inverted
+
+?'Vizinhos físicos invertidos.'
+
+:'Vizinhos físicos restaurados.'
+
+);
 
 };
 
@@ -1609,9 +1858,7 @@ render();
 const OPTIONS=WINDOWS.map(n=>`
 
 <option value="${n}">
-
 ${n} giros
-
 </option>
 
 `).join('');
@@ -1619,131 +1866,84 @@ ${n} giros
 const DIRECTIONS=`
 
 <option value="clockwise">
-
 ↷ Horário
-
 </option>
 
 <option value="counterclockwise">
-
 ↶ Anti-horário
-
 </option>
 
 `;
 
-/* INTERFACE SIMPLIFICADA */
+/* INTERFACE */
 
 const VIEW=`
 
 <style>
 
 :host{
-
 display:block;
-
 position:fixed;
-
 inset:0;
-
 z-index:2147483647;
-
 overflow:auto;
-
 background:#100d20;
-
 color:#eeeafa;
-
 font:14px/1.45 system-ui,sans-serif;
-
 color-scheme:dark;
-
 }
 
 *{box-sizing:border-box}
 
 main{
-
 max-width:950px;
-
 margin:auto;
-
 padding:10px;
-
 }
 
 header{
-
 display:flex;
-
 justify-content:space-between;
-
 align-items:center;
-
 margin-bottom:12px;
-
 }
 
 h1{
-
 margin:0;
-
 font-size:24px;
-
 }
 
 h1 span{color:#a88aff}
 
 h2{
-
 margin:0;
-
 font-size:12px;
-
 text-transform:uppercase;
-
 letter-spacing:.5px;
-
 }
 
 h3{
-
 text-align:center;
-
 font-size:12px;
-
 margin:5px 0 10px;
-
 }
 
 small{
-
 color:#b7aacd;
-
 font-size:10px;
-
 }
 
 button,select,textarea{
-
 font:inherit;
-
 color:#eeeafa;
-
 background:#201932;
-
 border:1px solid #443758;
-
 border-radius:8px;
-
 }
 
 button,select{
-
 min-height:40px;
-
 padding:8px;
-
 }
 
 button{cursor:pointer}
@@ -1751,557 +1951,367 @@ button{cursor:pointer}
 button:disabled{opacity:.4}
 
 .primary{
-
 background:#7650e7;
-
 border-color:#a88aff;
-
 }
 
 .full{
-
 width:100%;
-
 margin-top:6px;
-
 }
 
 .panel{
-
 padding:12px;
-
 background:#181227;
-
 border:1px solid #30263f;
-
 border-radius:12px;
-
 margin-bottom:10px;
-
 }
 
 .head{
-
 display:flex;
-
 justify-content:space-between;
-
 align-items:center;
-
 flex-wrap:wrap;
-
 gap:6px;
-
 margin-bottom:10px;
-
 }
 
 textarea{
-
 width:100%;
-
 min-height:75px;
-
 padding:10px;
-
 resize:vertical;
-
 }
 
 .actions{
-
 display:flex;
-
 flex-wrap:wrap;
-
 gap:6px;
-
 margin-top:7px;
-
 }
 
 .actions select{
-
 flex:1;
-
 min-width:0;
-
 }
 
 #status{
-
 min-height:18px;
-
 margin:7px 0;
-
 color:#d5b9ff;
-
 font-size:11px;
-
 }
 
 .ball{
-
 display:inline-flex;
-
 justify-content:center;
-
 align-items:center;
-
 width:29px;
-
 height:29px;
-
 border-radius:50%;
-
 border:1px solid #665c7b;
-
 font-size:12px;
-
 font-weight:700;
-
 flex:none;
-
 }
 
 .ball.red,.keys .red{
-
 background:#be2044;
-
 border-color:#d34665;
-
 }
 
 .ball.black,.keys .black{
-
 background:#211b32;
-
 border-color:#665c7b;
-
 }
 
 .ball.zero,.keys .zero{
-
 background:#007d62;
-
 border-color:#22ac8c;
-
 }
 
 .keys{
-
 display:grid;
-
 grid-template-columns:repeat(7,minmax(0,1fr));
-
 gap:5px;
-
 margin-top:10px;
-
 }
 
 .keys button{
-
 min-height:42px;
-
 font-size:15px;
-
 font-weight:700;
-
 }
 
 .stat-row{
-
 display:grid;
-
 grid-template-columns:repeat(3,minmax(0,1fr));
-
 gap:6px;
-
 margin:8px 0;
-
 }
 
 .stat-row>div{
-
 padding:8px 3px;
-
 text-align:center;
-
 background:#20192f;
-
 border-radius:8px;
-
 }
 
 .stat-row strong{
-
 display:block;
-
 font-size:23px;
-
 margin-top:4px;
-
 }
 
 #next-direction{
-
 font-size:12px;
-
 margin-top:12px;
-
 }
 
 .waiting{
-
 text-align:center;
-
 padding:22px 8px;
-
 border:1px solid #66513b;
-
 background:#292136;
-
 border-radius:9px;
-
 }
 
 .waiting strong{
-
 display:block;
-
 font-size:15px;
-
 color:#ffc45e;
-
 }
 
 .waiting small{
-
 display:block;
-
 margin-top:7px;
-
 }
 
 .signal{
-
 text-align:center;
-
 padding:12px;
-
 background:#143b2b;
-
 border:1px solid #35ce83;
-
 border-radius:10px;
-
 margin-bottom:12px;
-
 }
 
 .signal-title{
-
 font-size:12px;
-
 font-weight:800;
-
 color:#7ef4b5;
-
 }
 
 .accuracy{
-
 font-size:36px;
-
 font-weight:900;
-
 color:#35ce83;
-
 }
 
 .base{
-
 display:flex;
-
 align-items:center;
-
 justify-content:center;
-
 gap:8px;
-
 margin-bottom:12px;
-
 }
 
 .targets{
-
 display:grid;
-
 grid-template-columns:repeat(6,minmax(0,1fr));
-
 gap:5px;
-
 }
 
 .target{
-
 background:#2c2045;
-
 border:1px solid #8064bd;
-
 border-radius:8px;
-
 text-align:center;
-
 padding:10px 2px;
-
 font-size:32px;
-
 font-weight:800;
-
 color:#e4d5ff;
-
 }
 
 .coverage{
-
 display:flex;
-
 flex-wrap:wrap;
-
 justify-content:center;
-
 gap:4px;
-
 margin:10px 0;
-
 }
 
 .timeline{
-
 display:flex;
-
 flex-wrap:wrap;
-
 gap:5px;
-
 }
 
 .timeline-item{
-
 display:flex;
-
 flex-direction:column;
-
 align-items:center;
-
 gap:3px;
-
 padding:4px;
-
 border:1px solid;
-
 border-radius:7px;
-
 }
 
 .timeline-item:first-child{
-
 background:#392853;
-
 border-width:2px;
-
 }
 
 .scroll{overflow-x:auto}
 
 .charts{
-
 display:grid;
-
 grid-template-columns:repeat(2,minmax(0,1fr));
-
 gap:7px;
-
 }
 
 .chart-card{
-
 min-width:0;
-
 background:#20192f;
-
 border:1px solid #39304e;
-
 border-radius:10px;
-
 padding:8px 4px;
-
 overflow:hidden;
-
 }
 
 .chart-card select{
-
 width:100%;
-
 font-size:11px;
-
 }
 
 .left-title,#left-direction,#left-sense,
-
 #last-left,#neighbor-left,#unified-left{
-
 color:#ffc45e;
-
 }
 
 .right-title,#right-direction,#right-sense,
-
 #last-right,#neighbor-right,#unified-right{
-
 color:#60bdf0;
-
 }
 
 .sense,.count{
-
 display:block;
-
 text-align:center;
-
 margin:5px 0;
-
 }
 
 .reference{
-
 display:flex;
-
 justify-content:space-between;
-
 align-items:center;
-
 gap:6px;
-
 padding:8px;
-
 background:#20192f;
-
 border-radius:8px;
-
 margin-bottom:10px;
-
 font-size:11px;
-
 }
 
 .reference select{
-
 font-size:11px;
-
 }
 
 #invert{
-
 width:100%;
-
 margin:10px 0;
-
 background:#302344;
-
 border-color:#655087;
+font-weight:800;
+}
 
+#invert.active-invert{
+background:#61451d;
+border-color:#ffc45e;
+color:#ffc45e;
+}
+
+.physical-result{
+display:flex;
+align-items:center;
+justify-content:center;
+gap:18px;
+background:#20192f;
+border:1px solid #443758;
+border-radius:9px;
+padding:12px 5px;
+margin-bottom:10px;
+}
+
+.physical-result>div{
+text-align:center;
+}
+
+.physical-result small{
+display:block;
+margin-bottom:5px;
+}
+
+.physical-result strong{
+display:block;
+font-size:26px;
+}
+
+.physical-result>span{
+font-size:20px;
+color:#a49bb9;
 }
 
 .unified{
-
 background:#20192f;
-
 border:1px solid #443758;
-
 border-radius:10px;
-
 padding:8px 4px;
-
 }
 
 .legend{
-
 display:flex;
-
 justify-content:center;
-
 flex-wrap:wrap;
-
 gap:12px;
-
 margin:10px 0;
-
 font-size:11px;
-
 }
 
 .sequence{
-
 text-align:center;
-
 font-size:12px;
-
 font-weight:750;
-
 padding:8px 3px;
-
 border-top:1px solid #39304e;
-
 overflow-wrap:anywhere;
-
 }
 
 .latest{
-
 text-align:center;
-
 padding:8px 0;
-
 }
 
 .latest small{display:block}
 
 .latest strong{
-
 display:block;
-
 font-size:30px;
-
 }
 
 .note{
-
 text-align:center;
-
 color:#a49bb9;
-
 font-size:10px;
-
 line-height:1.7;
-
 margin:8px 0;
-
 }
 
 .empty{
-
 text-align:center;
-
 padding:20px 5px;
-
 color:#a49bb9;
-
 font-size:11px;
-
 }
 
 @media(max-width:600px){
@@ -2331,23 +2341,17 @@ main{padding:7px}
 <div>
 
 <h1>
-
-Vitória <span>Radar V10</span>
-
+Vitória <span>Radar V11</span>
 </h1>
 
 <small>
-
-Geometria e referência adaptativa
-
+Inversão física dos vizinhos
 </small>
 
 </div>
 
 <button id="close">
-
 Fechar
-
 </button>
 
 </header>
@@ -2363,11 +2367,8 @@ Fechar
 </div>
 
 <textarea
-
 id="input"
-
 placeholder="Cole o histórico completo"
-
 ></textarea>
 
 <div class="actions">
@@ -2375,23 +2376,17 @@ placeholder="Cole o histórico completo"
 <select id="order">
 
 <option value="newest">
-
 Mais recente primeiro
-
 </option>
 
 <option value="oldest">
-
 Mais antigo primeiro
-
 </option>
 
 </select>
 
 <button id="import" class="primary">
-
 Importar
-
 </button>
 
 </div>
@@ -2399,15 +2394,11 @@ Importar
 <div class="actions">
 
 <button id="undo">
-
 Apagar último
-
 </button>
 
 <button id="export">
-
 Copiar histórico
-
 </button>
 
 </div>
@@ -2434,7 +2425,7 @@ Copiar histórico
 
 <div>
 
-<small>Próximo sentido</small>
+<small>Próximo vizinho</small>
 
 <strong id="next-direction">—</strong>
 
@@ -2451,6 +2442,10 @@ Copiar histórico
 <div class="head">
 
 <h2>Indicação dos seis terminais</h2>
+
+<select id="analysis-window">
+${OPTIONS}
+</select>
 
 </div>
 
@@ -2479,9 +2474,7 @@ Copiar histórico
 <h2>Geometria dos terminais</h2>
 
 <select id="graph-window">
-
 ${OPTIONS}
-
 </select>
 
 </div>
@@ -2489,33 +2482,33 @@ ${OPTIONS}
 <div class="reference">
 
 <label>
-
 Sentido do giro mais antigo
-
 </label>
 
 <select id="first-direction">
-
 ${DIRECTIONS}
-
 </select>
 
 </div>
+
+<button id="invert">
+
+↔ Vizinho físico: NORMAL
+
+</button>
+
+<div id="physical-check"></div>
 
 <div class="charts">
 
 <div class="chart-card">
 
 <h3 class="left-title">
-
 LADO ESQUERDO
-
 </h3>
 
 <select id="left-direction">
-
 ${DIRECTIONS}
-
 </select>
 
 <small id="left-sense" class="sense"></small>
@@ -2541,15 +2534,11 @@ ${DIRECTIONS}
 <div class="chart-card">
 
 <h3 class="right-title">
-
 LADO DIREITO
-
 </h3>
 
 <select id="right-direction">
-
 ${DIRECTIONS}
-
 </select>
 
 <small id="right-sense" class="sense"></small>
@@ -2574,12 +2563,6 @@ ${DIRECTIONS}
 
 </div>
 
-<button id="invert">
-
-↔ Inverter esquerdo e direito
-
-</button>
-
 <div class="unified">
 
 <h3>GEOMETRIA UNIFICADA</h3>
@@ -2598,7 +2581,7 @@ ${DIRECTIONS}
 
 <p class="note">
 
-Primeira linha inferior: vizinhos.
+Primeira linha inferior: vizinhos físicos.
 
 Segunda linha inferior: sorteados.
 
