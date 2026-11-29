@@ -1,22 +1,30 @@
 
-/* VITÓRIA RADAR V6
-   GEOMETRIA ALTERNADA DOS TERMINAIS
+/* VITÓRIA RADAR V7
+   GEOMETRIA DOS VIZINHOS FÍSICOS
 
-   ESQUERDO = AMARELO
-   DIREITO = AZUL
-
-   - Separação dos giros por sentido
-   - Geometria individual
+   - Esquerdo amarelo
+   - Direito azul
+   - Separação alternada dos giros
+   - Terminais dos vizinhos físicos
    - Geometria unificada em linha única
-   - Inversão simultânea dos três gráficos
-   - Importação de histórico
-   - Teclado 0 a 36
-   - Linha do tempo
+   - Inversão simultânea
+   - Histórico e teclado
    - Salvamento automático
 */
 
 (()=>{
 'use strict';
+
+const WHEEL=[
+  0,32,15,19,4,21,2,25,17,34,
+  6,27,13,36,11,30,8,23,10,5,
+  24,16,33,1,20,14,31,9,22,18,
+  29,7,28,12,35,3,26
+];
+
+const POS=new Map(
+  WHEEL.map((n,i)=>[n,i])
+);
 
 const KEY='vitoria-radar-v1';
 
@@ -40,13 +48,6 @@ const valid=n=>
   Number.isInteger(n)&&
   n>=0&&n<=36;
 
-const color=n=>
-  n===0?'zero':
-  RED.has(n)?'red':'black';
-
-const ball=n=>
-  `<span class="ball ${color(n)}">${n}</span>`;
-
 const validDirection=d=>
   d==='clockwise'||
   d==='counterclockwise';
@@ -60,6 +61,13 @@ const directionName=d=>
   d==='clockwise'
   ?'Horário'
   :'Anti-horário';
+
+const color=n=>
+  n===0?'zero':
+  RED.has(n)?'red':'black';
+
+const ball=n=>
+  `<span class="ball ${color(n)}">${n}</span>`;
 
 /* ===================================
    IMPORTAÇÃO DO HISTÓRICO
@@ -92,16 +100,41 @@ function parse(text,newest){
 }
 
 /* ===================================
-   MOTOR DE SEPARAÇÃO DOS GIROS
+   VIZINHOS FÍSICOS DA ROLETA
 
-   Cada resultado pertence a um
-   único sentido.
+   Horário = próximo número.
+   Anti-horário = número anterior.
+=================================== */
 
-   O sentido alterna a cada giro.
+function getNeighbor(number,direction){
 
-   Não utiliza os vizinhos físicos.
-   Utiliza o próprio número sorteado
-   e seu terminal.
+  const index=POS.get(number);
+
+  if(index===undefined){
+
+    throw Error('Número inválido.');
+  }
+
+  const step=
+    direction==='clockwise'
+    ?1
+    :-1;
+
+  return WHEEL[
+    (index+step+37)%37
+  ];
+}
+
+/* ===================================
+   MOTOR GEOMÉTRICO
+
+   Cada giro pertence a um sentido.
+
+   Busca somente o vizinho físico
+   correspondente ao sentido.
+
+   O terminal utilizado é o terminal
+   do vizinho, não do número sorteado.
 =================================== */
 
 function terminalData(
@@ -122,13 +155,20 @@ function terminalData(
       ?'left'
       :'right';
 
+    const neighbor=getNeighbor(
+      number,
+      direction
+    );
+
     return {
 
       index,
 
       number,
 
-      terminal:number%10,
+      neighbor,
+
+      terminal:neighbor%10,
 
       direction,
 
@@ -277,7 +317,9 @@ function install(){
       localStorage.setItem(
         KEY,
         JSON.stringify({
+
           ...old,
+
           ...state,
 
           rightDirection:
@@ -296,15 +338,17 @@ function install(){
   }
 
   /* =================================
-     GEOMETRIA INDIVIDUAL E UNIFICADA
+     GEOMETRIA DOS TERMINAIS
 
      INDIVIDUAL:
-     Somente resultados daquele lado.
+     Apenas os giros daquele sentido.
 
      UNIFICADA:
-     Todos os resultados.
-     Uma única linha.
-     Cor individual em cada ponto.
+     Todos os giros em uma linha.
+
+     Ponto = terminal do vizinho.
+     Primeira linha = vizinho físico.
+     Segunda linha = número sorteado.
   ================================= */
 
   function renderGraph(
@@ -333,7 +377,7 @@ function install(){
       unified?700:350;
 
     const height=
-      unified?300:260;
+      unified?335:295;
 
     const padLeft=
       unified?32:23;
@@ -356,7 +400,7 @@ function install(){
     const y=t=>
       bottom-t*(bottom-top)/9;
 
-    /* ESCALA DOS TERMINAIS 0 A 9 */
+    /* ESCALA 0 A 9 */
 
     const grid=Array.from(
       {length:10},
@@ -399,7 +443,7 @@ function install(){
       `
     ).join('');
 
-    /* UMA ÚNICA LINHA GEOMÉTRICA */
+    /* LINHA ÚNICA */
 
     const coords=points.map(
       (p,i)=>
@@ -413,7 +457,7 @@ function install(){
       ?LEFT
       :RIGHT;
 
-    /* PONTOS E TERMINAIS */
+    /* PONTOS COLORIDOS */
 
     const marks=points.map(
       (p,i)=>{
@@ -444,14 +488,10 @@ function install(){
           <g>
 
             <title>
-              Resultado: ${p.number}
+              Sorteado: ${p.number}
+              | Vizinho: ${p.neighbor}
               | Terminal: ${p.terminal}
               | ${directionName(p.direction)}
-              | ${
-                p.side==='left'
-                ?'Esquerdo'
-                :'Direito'
-              }
             </title>
 
             ${
@@ -477,6 +517,8 @@ function install(){
               fill="${p.stroke}"
             />
 
+            <!-- TERMINAL DO VIZINHO -->
+
             <text
               x="${x(i)}"
               y="${y(p.terminal)-10}"
@@ -486,13 +528,25 @@ function install(){
               fill="${p.stroke}"
             >${p.terminal}</text>
 
+            <!-- VIZINHO FÍSICO -->
+
             <text
               x="${x(i)}"
-              y="${height-12}"
+              y="${bottom+25}"
               text-anchor="middle"
               font-size="${numberSize}"
               font-weight="700"
               fill="${p.stroke}"
+            >${p.neighbor}</text>
+
+            <!-- NÚMERO SORTEADO -->
+
+            <text
+              x="${x(i)}"
+              y="${bottom+48}"
+              text-anchor="middle"
+              font-size="${numberSize}"
+              fill="#e1d9ef"
             >${p.number}</text>
 
           </g>
@@ -500,8 +554,6 @@ function install(){
         `;
       }
     ).join('');
-
-    /* SEQUÊNCIA COLORIDA */
 
     const sequence=points.map(
       p=>`
@@ -542,9 +594,7 @@ function install(){
       </svg>
 
       <div class="sequence">
-
         ${sequence}
-
       </div>
 
     `;
@@ -552,11 +602,6 @@ function install(){
 
   /* =================================
      LINHA DO TEMPO
-
-     Todos os números sorteados.
-
-     Borda amarela = esquerdo.
-     Borda azul = direito.
   ================================= */
 
   function renderTimeline(points){
@@ -625,9 +670,14 @@ function install(){
     $('last-'+side).textContent=
       latest?.terminal??'—';
 
+    $('neighbor-'+side).textContent=
+      latest
+      ?'Vizinho: '+latest.neighbor
+      :'—';
+
     $('number-'+side).textContent=
       latest
-      ?'Resultado: '+latest.number
+      ?'Sorteado: '+latest.number
       :'—';
 
     $('count-'+side).textContent=
@@ -635,7 +685,7 @@ function install(){
   }
 
   /* =================================
-     ATUALIZAÇÃO DOS TRÊS GRÁFICOS
+     ATUALIZAÇÃO GERAL
   ================================= */
 
   function render(){
@@ -643,13 +693,11 @@ function install(){
     const h=history();
 
     /*
-      Primeiro classifica todo o
-      histórico.
+      Classifica o histórico completo
+      antes de recortar a janela.
 
-      Depois recorta a janela.
-
-      Assim a alternância não muda
-      quando entra um novo resultado.
+      Mantém os sentidos estáveis
+      quando entram novos números.
     */
 
     const allPoints=terminalData(
@@ -662,19 +710,13 @@ function install(){
       -state.graphWindow
     );
 
-    /* GRUPO ESQUERDO */
-
     const leftPoints=points.filter(
       p=>p.side==='left'
     );
 
-    /* GRUPO DIREITO */
-
     const rightPoints=points.filter(
       p=>p.side==='right'
     );
-
-    /* RESULTADO ATUAL */
 
     $('total').textContent=
       h.length;
@@ -770,8 +812,6 @@ function install(){
       'unified'
     );
 
-    /* ÚLTIMOS TERMINAIS */
-
     renderLatest(
       'left',
       leftPoints
@@ -782,13 +822,11 @@ function install(){
       rightPoints
     );
 
-    /* LINHA DO TEMPO */
-
     renderTimeline(points);
   }
 
   /* =================================
-     TECLADO 0 A 36
+     TECLADO
   ================================= */
 
   for(let n=0;n<=36;n++){
@@ -915,11 +953,7 @@ function install(){
   );
 
   /* =================================
-     SENTIDO DO LADO ESQUERDO
-
-     Ao selecionar o esquerdo,
-     o direito recebe automaticamente
-     o sentido oposto.
+     SENTIDO ESQUERDO
   ================================= */
 
   $('left-direction').addEventListener(
@@ -940,11 +974,7 @@ function install(){
   );
 
   /* =================================
-     SENTIDO DO LADO DIREITO
-
-     Ao selecionar o direito,
-     o esquerdo recebe automaticamente
-     o sentido oposto.
+     SENTIDO DIREITO
   ================================= */
 
   $('right-direction').addEventListener(
@@ -965,10 +995,7 @@ function install(){
   );
 
   /* =================================
-     SENTIDO DO PRIMEIRO GIRO
-
-     Permite corrigir a referência
-     inicial do histórico importado.
+     REFERÊNCIA INICIAL DO HISTÓRICO
   ================================= */
 
   $('first-direction').addEventListener(
@@ -989,15 +1016,13 @@ function install(){
   );
 
   /* =================================
-     INVERTER OS LADOS
+     INVERTER ESQUERDO E DIREITO
 
-     Troca os grupos.
-     Troca os sentidos.
-     Troca as cores na unificada.
+     Troca os grupos e as cores.
 
-     Não altera os números.
-     Não altera a ordem cronológica.
-     Não altera os terminais.
+     Preserva o vizinho físico
+     correspondente ao sentido
+     de cada giro.
   ================================= */
 
   $('invert').addEventListener(
@@ -1351,7 +1376,7 @@ textarea{
   padding:5px;
 }
 
-/* GRÁFICOS INDIVIDUAIS */
+/* GEOMETRIAS INDIVIDUAIS */
 
 .terminal-charts{
   display:grid;
@@ -1510,11 +1535,13 @@ textarea{
   line-height:1.3;
 }
 
-#last-left{
+#last-left,
+#neighbor-left{
   color:#ffc45e;
 }
 
-#last-right{
+#last-right,
+#neighbor-right{
   color:#60bdf0;
 }
 
@@ -1583,11 +1610,11 @@ textarea{
   <div>
 
     <h1>
-      Vitória <span>Radar V6</span>
+      Vitória <span>Radar V7</span>
     </h1>
 
     <p>
-      Geometria alternada dos terminais
+      Geometria dos vizinhos físicos
     </p>
 
   </div>
@@ -1830,6 +1857,8 @@ textarea{
           —
         </strong>
 
+        <small id="neighbor-left"></small>
+
         <small id="number-left"></small>
 
       </div>
@@ -1879,6 +1908,8 @@ textarea{
           —
         </strong>
 
+        <small id="neighbor-right"></small>
+
         <small id="number-right"></small>
 
       </div>
@@ -1887,7 +1918,7 @@ textarea{
 
   </div>
 
-  <!-- INVERSÃO SIMULTÂNEA -->
+  <!-- INVERSÃO -->
 
   <button id="invert">
     ↔ Inverter esquerdo e direito
@@ -1915,17 +1946,17 @@ textarea{
 
   <p class="note">
 
-    Antigo → Recente.
+    Antigo → Recente.<br>
 
-    Cada giro pertence a um único
-    sentido de rotação.
+    Pontos: terminais dos vizinhos físicos.<br>
 
-    Amarelo = esquerdo.
+    Primeira linha inferior: vizinhos.<br>
+
+    Segunda linha inferior: sorteados.<br>
+
+    Amarelo = esquerdo.<br>
 
     Azul = direito.
-
-    Números inferiores:
-    resultados sorteados.
 
   </p>
 
@@ -1945,7 +1976,9 @@ if(
 ){
 
   module.exports={
+    WHEEL,
     parse,
+    getNeighbor,
     terminalData,
     opposite
   };
