@@ -1,1268 +1,1371 @@
 
-/* VITÓRIA RADAR V3
-   GEOMETRIA DE BLOCOS
-   Pares e ímpares
-   Saltos 2 e 4
-   Continuidade e retorno
-   Geometria bilateral e unificada
+/* VITÓRIA RADAR V4
+   GEOMETRIA DOS TERMINAIS
+   MEMÓRIA INDIVIDUAL DE 5 GIROS
+   FREQUÊNCIA HISTÓRICA POR TERMINAL
 */
 
-(() => {
-  'use strict';
+(()=>{
+'use strict';
 
-  const WHEEL = [
-    0,32,15,19,4,21,2,25,17,34,
-    6,27,13,36,11,30,8,23,10,5,
-    24,16,33,1,20,14,31,9,22,18,
-    29,7,28,12,35,3,26
-  ];
+const WHEEL=[
+  0,32,15,19,4,21,2,25,17,34,
+  6,27,13,36,11,30,8,23,10,5,
+  24,16,33,1,20,14,31,9,22,18,
+  29,7,28,12,35,3,26
+];
 
-  const RED = new Set([
-    1,3,5,7,9,12,14,16,18,19,
-    21,23,25,27,30,32,34,36
-  ]);
+const RED=new Set([
+  1,3,5,7,9,12,14,16,18,19,
+  21,23,25,27,30,32,34,36
+]);
 
-  const POS = new Map(
-    WHEEL.map((n,i)=>[n,i])
-  );
+const POS=new Map(
+  WHEEL.map((n,i)=>[n,i])
+);
 
-  const LEFT = '#ffc45e';
-  const RIGHT = '#60bdf0';
+const KEY='vitoria-radar-v1';
 
-  const SAMPLE = [
-    15,16,33,7,27,24,3,0,9,20
-  ];
+const LEFT='#ffc45e';
+const RIGHT='#60bdf0';
 
-  const valid = n =>
-    Number.isInteger(n) &&
-    n >= 0 && n <= 36;
+const HOUSES=[
+  'Primeira casa',
+  'Segunda casa',
+  'Terceira casa',
+  'Quarta casa',
+  'Quinta casa'
+];
 
-  const mod10 = n =>
-    ((n % 10) + 10) % 10;
+const valid=n=>
+  Number.isInteger(n)&&n>=0&&n<=36;
 
-  const color = n =>
-    n === 0
-    ? 'zero'
-    : RED.has(n)
-    ? 'red'
-    : 'black';
+const mod10=n=>
+  ((n%10)+10)%10;
 
-  function parse(text,newest=false){
+const color=n=>
+  n===0?'zero':
+  RED.has(n)?'red':'black';
 
-    const tokens=text.trim()
-      .split(/[\s,;|]+/)
-      .filter(Boolean);
+const ball=n=>
+  `<span class="ball ${color(n)}">${n}</span>`;
 
-    if(
-      !tokens.length ||
-      tokens.length>200 ||
-      tokens.some(t=>
-        !/^\d{1,2}$/.test(t) ||
-        !valid(Number(t))
-      )
-    ){
-      throw Error(
-        'Cole de 1 a 200 números de 0 a 36.'
-      );
-    }
+function neighbors(n){
 
-    const result=tokens.map(Number);
+  const i=POS.get(n);
 
-    return newest
-      ? result.reverse()
-      : result;
-  }
+  return {
+    number:n,
+    left:WHEEL[(i+36)%37],
+    right:WHEEL[(i+1)%37]
+  };
+}
 
-  function neighbors(n){
+function terminalData(history){
 
-    const i=POS.get(n);
+  return history.map(n=>{
 
-    if(i===undefined){
-      throw Error('Número inválido.');
-    }
+    const p=neighbors(n);
 
     return {
-      number:n,
-      left:WHEEL[(i+36)%37],
-      right:WHEEL[(i+1)%37]
+      ...p,
+      leftTerminal:p.left%10,
+      rightTerminal:p.right%10
     };
+  });
+}
+
+function parse(text,newest){
+
+  const tokens=text.trim()
+    .split(/[\s,;|]+/)
+    .filter(Boolean);
+
+  if(
+    !tokens.length||
+    tokens.some(t=>
+      !/^\d{1,2}$/.test(t)||
+      !valid(Number(t))
+    )
+  ){
+    throw Error(
+      'Insira números inteiros de 0 a 36.'
+    );
   }
 
-  function terminalData(history,limit=14){
+  const h=tokens.map(Number);
 
-    return history.slice(-limit).map(n=>{
+  return newest?h.reverse():h;
+}
 
-      const p=neighbors(n);
+/* ===================================
+   MOTOR GEOMÉTRICO
+=================================== */
 
-      return {
-        number:n,
-        left:p.left,
-        right:p.right,
-        leftTerminal:p.left%10,
-        rightTerminal:p.right%10
-      };
-    });
-  }
+function circularStep(a,b){
 
-  /* =====================================
-     MOTOR GEOMÉTRICO DE BLOCOS
-  ===================================== */
+  const delta=mod10(b-a);
 
-  function circularStep(a,b){
+  if(delta===2)return 2;
+  if(delta===4)return 4;
+  if(delta===6)return -4;
+  if(delta===8)return -2;
 
-    const delta=mod10(b-a);
+  return null;
+}
 
-    if(delta===2)return 2;
-    if(delta===4)return 4;
-    if(delta===6)return -4;
-    if(delta===8)return -2;
+function detectBlock(values){
 
+  if(values.length<2)return null;
+
+  const end=values.length-1;
+
+  const a=values[end-1];
+  const b=values[end];
+
+  if(a%2!==b%2||a===b){
     return null;
   }
 
-  function detectBlock(values){
+  const step=circularStep(a,b);
 
-    if(values.length<2){
-      return null;
+  if(step===null)return null;
+
+  let start=end-1;
+
+  while(start>0){
+
+    if(
+      mod10(values[start-1]+step)
+      !==values[start]
+    ){
+      break;
     }
 
-    const end=values.length-1;
+    start--;
+  }
 
-    const a=values[end-1];
-    const b=values[end];
+  const block=values.slice(start);
 
-    if(a%2!==b%2 || a===b){
-      return null;
-    }
+  const continuation=mod10(
+    block.at(-1)+step
+  );
 
-    const step=circularStep(a,b);
+  const returnTerminal=mod10(
+    block[0]-step
+  );
 
-    if(step===null){
-      return null;
-    }
-
-    let start=end-1;
-
-    while(start>0){
-
-      const previous=values[start-1];
-      const current=values[start];
-
-      if(previous%2!==b%2){
-        break;
-      }
-
-      if(
-        mod10(previous+step)!==current
-      ){
-        break;
-      }
-
-      start--;
-    }
-
-    const block=values.slice(start);
-
-    const first=block[0];
-    const last=block.at(-1);
-
-    const continuation=mod10(
-      last+step
-    );
-
-    const returnTerminal=mod10(
-      first-step
-    );
-
-    const targets=[
+  return {
+    block,
+    step,
+    jump:Math.abs(step),
+    parity:b%2===0?'PAR':'ÍMPAR',
+    direction:step>0
+      ?'CRESCENTE'
+      :'DECRESCENTE',
+    continuation,
+    returnTerminal,
+    targets:[
       ...new Set([
         continuation,
         returnTerminal
       ])
-    ];
+    ],
+    length:block.length
+  };
+}
 
-    return {
-      block,
-      start,
-      end,
-      length:block.length,
-      step,
-      jump:Math.abs(step),
-      parity:b%2===0?'PAR':'ÍMPAR',
-      direction:step>0
-        ? 'CRESCENTE'
-        : 'DECRESCENTE',
-      continuation,
-      returnTerminal,
-      targets,
-      confirmed:block.length>=3
+/* ===================================
+   NÚMEROS ASSOCIADOS AO TERMINAL
+   PELO VIZINHO CORRESPONDENTE
+=================================== */
+
+function numbersForTerminal(
+  terminal,
+  side
+){
+
+  return Array.from(
+    {length:37},
+    (_,n)=>n
+  ).filter(n=>{
+
+    const p=neighbors(n);
+
+    return p[side]%10===terminal;
+  });
+}
+
+function terminalNumbers(terminal){
+
+  return Array.from(
+    {length:37},
+    (_,n)=>n
+  ).filter(n=>n%10===terminal);
+}
+
+/* ===================================
+   MEMÓRIA INDIVIDUAL
+   DE CADA TERMINAL
+=================================== */
+
+function createMemory(){
+
+  return Array.from(
+    {length:10},
+    ()=>({
+      hits:[0,0,0,0,0],
+      loss:0,
+      completed:0,
+      pending:0
+    })
+  );
+}
+
+function createSide(){
+
+  return {
+    memory:createMemory(),
+    pending:[],
+    records:[]
+  };
+}
+
+function registerSignal(
+  side,
+  pattern,
+  index,
+  number
+){
+
+  if(!pattern)return;
+
+  for(const terminal of pattern.targets){
+
+    const signal={
+      origin:index,
+      number,
+      terminal,
+      block:[...pattern.block],
+      age:0,
+      result:null
     };
+
+    side.pending.push(signal);
+
+    side.records.push(signal);
+
+    side.memory[terminal].pending++;
+  }
+}
+
+/* ===================================
+   ACOMPANHAMENTO DE CINCO GIROS
+
+   Cada terminal possui sua própria
+   memória independente.
+
+   Um acerto do terminal 7 não encerra
+   a memória do terminal 1.
+=================================== */
+
+function updateMemory(
+  side,
+  currentTerminal,
+  index
+){
+
+  const remaining=[];
+
+  for(const signal of side.pending){
+
+    const age=index-signal.origin;
+
+    signal.age=age;
+
+    if(age<=0){
+
+      remaining.push(signal);
+
+      continue;
+    }
+
+    const memory=
+      side.memory[signal.terminal];
+
+    if(
+      age<=5&&
+      currentTerminal===signal.terminal
+    ){
+
+      signal.result=age;
+
+      memory.hits[age-1]++;
+
+      memory.completed++;
+
+      memory.pending--;
+
+      continue;
+    }
+
+    if(age>=5){
+
+      signal.result='LOSS';
+
+      memory.loss++;
+
+      memory.completed++;
+
+      memory.pending--;
+
+      continue;
+    }
+
+    remaining.push(signal);
   }
 
-  /* =====================================
-     ANÁLISE DOS DOIS LADOS
-  ===================================== */
+  side.pending=remaining;
+}
 
-  function analyzeGeometry(history){
+/* ===================================
+   ANÁLISE AUTOMÁTICA DO HISTÓRICO
 
-    const points=terminalData(
-      history,
-      history.length
-    );
+   Processamento cronológico.
+   Sem consultar resultados futuros.
+=================================== */
 
-    const leftValues=points.map(
-      p=>p.leftTerminal
-    );
+function analyzeHistory(history){
 
-    const rightValues=points.map(
-      p=>p.rightTerminal
-    );
+  const points=terminalData(history);
 
-    const left=detectBlock(leftValues);
-    const right=detectBlock(rightValues);
+  const left=createSide();
 
-    const commonTerminals=
-      left && right
-      ? left.targets.filter(
-          t=>right.targets.includes(t)
-        )
-      : [];
+  const right=createSide();
 
-    return {
+  const lv=[];
+  const rv=[];
+
+  let leftPattern=null;
+  let rightPattern=null;
+
+  for(let i=0;i<points.length;i++){
+
+    const p=points[i];
+
+    updateMemory(
       left,
+      p.leftTerminal,
+      i
+    );
+
+    updateMemory(
       right,
-      commonTerminals
-    };
+      p.rightTerminal,
+      i
+    );
+
+    lv.push(p.leftTerminal);
+
+    rv.push(p.rightTerminal);
+
+    leftPattern=detectBlock(lv);
+
+    rightPattern=detectBlock(rv);
+
+    registerSignal(
+      left,
+      leftPattern,
+      i,
+      p.number
+    );
+
+    registerSignal(
+      right,
+      rightPattern,
+      i,
+      p.number
+    );
   }
 
-  /* =====================================
-     TIMELINE ORIGINAL
-  ===================================== */
+  /*
+    Para comparar as cinco casas
+    igualmente, somente indicações
+    com cinco giros disponíveis
+    entram na frequência histórica.
+  */
 
-  function directionRuns(signs){
+  function matureMemory(side){
 
-    const runs=[];
+    const memory=createMemory();
 
-    let start=0;
+    for(const signal of side.records){
 
-    while(start<signs.length){
+      const m=memory[signal.terminal];
 
-      if(!signs[start]){
-        start++;
+      const available=
+        points.length-1-signal.origin;
+
+      if(available<5){
+
+        m.pending++;
+
         continue;
       }
 
-      let end=start+1;
+      m.completed++;
 
-      while(
-        end<signs.length &&
-        signs[end]===signs[start]
+      if(
+        Number.isInteger(signal.result)&&
+        signal.result>=1&&
+        signal.result<=5
       ){
-        end++;
+
+        m.hits[signal.result-1]++;
+
+      }else{
+
+        m.loss++;
       }
-
-      runs.push({
-        start,
-        length:end-start,
-        sign:signs[start]
-      });
-
-      start=end;
     }
 
-    const current=
-      runs[0]?.start===0
-      ? runs[0]
-      : {start:0,length:0,sign:0};
+    return memory;
+  }
 
-    const longest=runs.reduce(
-      (best,run)=>
-        run.length>best.length
-        ? run
-        : best,
-      {start:0,length:0,sign:0}
-    );
+  const leftMemory=matureMemory(left);
+
+  const rightMemory=matureMemory(right);
+
+  const common=
+    leftPattern&&rightPattern
+    ?leftPattern.targets.filter(
+      t=>rightPattern.targets.includes(t)
+    )
+    :[];
+
+  return {
+    points,
+    leftPattern,
+    rightPattern,
+    leftMemory,
+    rightMemory,
+    leftRecords:left.records,
+    rightRecords:right.records,
+    common
+  };
+}
+
+/* ===================================
+   CASA MAIS FREQUENTE
+   POR TERMINAL INDIVIDUAL
+=================================== */
+
+function bestHouse(memory,terminal){
+
+  const m=memory[terminal];
+
+  if(!m||!m.completed){
 
     return {
-      runs,
-      current,
-      longest
+      label:'Sem dados',
+      houses:[]
     };
   }
 
-  function neighborTimeline(
-    history,
-    limit=15
-  ){
+  const max=Math.max(...m.hits);
 
-    const rows=history
-      .slice(-limit)
-      .reverse()
-      .map(neighbors);
-
-    rows.forEach((row,i)=>{
-
-      row.leftSign=
-        i+1<rows.length
-        ? Math.sign(
-            row.left-rows[i+1].left
-          )
-        : null;
-
-      row.rightSign=
-        i+1<rows.length
-        ? Math.sign(
-            row.right-rows[i+1].right
-          )
-        : null;
-    });
+  if(max===0){
 
     return {
-      rows,
-      left:directionRuns(
-        rows.map(r=>r.leftSign)
-      ),
-      right:directionRuns(
-        rows.map(r=>r.rightSign)
+      label:'Sem acertos no histórico',
+      houses:[]
+    };
+  }
+
+  const houses=m.hits
+    .map((n,i)=>n===max?i+1:null)
+    .filter(n=>n!==null);
+
+  return {
+    label:houses
+      .map(n=>HOUSES[n-1])
+      .join(' / '),
+    houses
+  };
+}
+
+/* ===================================
+   TIMELINE DE VIZINHOS
+=================================== */
+
+function neighborTimeline(
+  history,
+  limit=15
+){
+
+  const rows=history
+    .slice(-limit)
+    .reverse()
+    .map(neighbors);
+
+  rows.forEach((p,i)=>{
+
+    p.leftSign=
+      i+1<rows.length
+      ?Math.sign(
+        p.left-rows[i+1].left
       )
-    };
+      :null;
+
+    p.rightSign=
+      i+1<rows.length
+      ?Math.sign(
+        p.right-rows[i+1].right
+      )
+      :null;
+  });
+
+  return rows;
+}
+
+/* ===================================
+   INSTALAÇÃO
+=================================== */
+
+function install(){
+
+  const old=document.getElementById(
+    'vitoria-radar'
+  );
+
+  if(old)old.remove();
+
+  const host=document.createElement('div');
+
+  host.id='vitoria-radar';
+
+  const root=host.attachShadow({
+    mode:'open'
+  });
+
+  root.innerHTML=VIEW;
+
+  document.body.appendChild(host);
+
+  const $=id=>root.getElementById(id);
+
+  let state={
+    seed:[],
+    manual:[],
+    graphWindow:14
+  };
+
+  const history=()=>
+    state.seed.concat(state.manual);
+
+  const status=text=>{
+    $('status').textContent=text;
+  };
+
+  try{
+
+    const saved=JSON.parse(
+      localStorage.getItem(KEY)||'null'
+    );
+
+    if(
+      saved&&
+      Array.isArray(saved.seed)&&
+      saved.seed.every(valid)&&
+      Array.isArray(saved.manual)&&
+      saved.manual.every(valid)
+    ){
+
+      state={
+        seed:saved.seed,
+        manual:saved.manual,
+        graphWindow:
+          [6,8,10,14,20,30].includes(
+            saved.graphWindow
+          )
+          ?saved.graphWindow
+          :14
+      };
+    }
+
+  }catch(e){
+
+    status(
+      'Histórico anterior indisponível.'
+    );
   }
 
-  /* =====================================
-     INSTALAÇÃO
-  ===================================== */
+  function commit(){
 
-  function install(){
-
-    const id='vitoria-radar';
-
-    const previous=
-      document.getElementById(id);
-
-    if(previous){
-      previous.remove();
-    }
-
-    const host=
-      document.createElement('div');
-
-    host.id=id;
-    host.tabIndex=-1;
-
-    const root=host.attachShadow({
-      mode:'open'
-    });
-
-    root.innerHTML=VIEW;
-
-    document.body.appendChild(host);
-
-    const $=name=>
-      root.getElementById(name);
-
-    const key='vitoria-radar-v1';
-
-    let state={
-      seed:[],
-      manual:[],
-      graphWindow:14
-    };
-
-    const history=()=>
-      state.seed.concat(state.manual);
-
-    const ball=n=>
-      '<span class="ball '+
-      color(n)+'">'+n+'</span>';
-
-    const status=text=>{
-      $('status').textContent=text;
-    };
-
-    const arrow=sign=>
-      sign===null?''
-      :sign>0?'↑'
-      :sign<0?'↓':'=';
-
-    const trend=run=>
-      !run.length
-      ? 'Sem sequência'
-      : run.length+
-        (run.sign>0?' subida':' descida')+
-        (run.length===1?'':'s');
-
-    /* =====================================
-       QUADROS DE PADRÕES
-    ===================================== */
-
-    function renderPattern(
-      target,
-      pattern,
-      side
-    ){
-
-      const stroke=
-        side==='left'?LEFT:RIGHT;
-
-      if(!pattern){
-
-        $(target).innerHTML=
-          '<div class="waiting">'+
-          '<span class="waiting-dot"></span>'+
-          '<b>AGUARDANDO BLOCO</b>'+
-          '<small>Sem progressão compatível</small>'+
-          '</div>';
-
-        return;
-      }
-
-      const blockHTML=pattern.block
-        .map(n=>
-          '<span class="terminal-ball"'+
-          ' style="color:'+stroke+
-          ';border-color:'+stroke+'">'+
-          n+'</span>'
-        )
-        .join(
-          '<span class="block-arrow">→</span>'
-        );
-
-      $(target).innerHTML=
-
-        '<div class="pattern-status">'+
-
-        '<span class="pattern-tag">'+
-        pattern.parity+
-        '</span>'+
-
-        '<span class="pattern-tag">'+
-        'SALTO '+pattern.jump+
-        '</span>'+
-
-        '</div>'+
-
-        '<div class="pattern-direction">'+
-        pattern.direction+
-        '</div>'+
-
-        '<div class="pattern-level">'+
-        (
-          pattern.confirmed
-          ? 'BLOCO AMPLIADO'
-          : 'BLOCO INICIAL'
-        )+
-        ' · '+pattern.length+
-        ' pontos</div>'+
-
-        '<div class="block-flow">'+
-        blockHTML+
-        '</div>'+
-
-        '<div class="projection-grid">'+
-
-        '<div class="projection">'+
-        '<small>CONTINUIDADE</small>'+
-        '<strong style="color:'+stroke+'">'+
-        pattern.continuation+
-        '</strong>'+
-        '</div>'+
-
-        '<div class="projection">'+
-        '<small>RETORNO</small>'+
-        '<strong style="color:'+stroke+'">'+
-        pattern.returnTerminal+
-        '</strong>'+
-        '</div>'+
-
-        '</div>'+
-
-        '<div class="pattern-target">'+
-        '<small>PROJEÇÃO GEOMÉTRICA</small>'+
-        '<b style="color:'+stroke+'">'+
-        pattern.targets.join(' · ')+
-        '</b>'+
-        '</div>';
-    }
-
-    function renderConfluence(data){
-
-      if(!data.left && !data.right){
-
-        $('confluence').innerHTML=
-          '<div class="waiting">'+
-          '<b>AGUARDANDO FORMAÇÃO</b>'+
-          '<small>Nenhum bloco identificado</small>'+
-          '</div>';
-
-        return;
-      }
-
-      if(!data.left || !data.right){
-
-        const side=data.left
-          ? 'ESQUERDO'
-          : 'DIREITO';
-
-        $('confluence').innerHTML=
-          '<div class="waiting">'+
-          '<b>BLOCO NO LADO '+side+'</b>'+
-          '<small>Sem formação simultânea</small>'+
-          '</div>';
-
-        return;
-      }
-
-      if(!data.commonTerminals.length){
-
-        $('confluence').innerHTML=
-          '<div class="waiting">'+
-          '<b>BLOCOS INDEPENDENTES</b>'+
-          '<small>Sem terminais em comum</small>'+
-          '</div>';
-
-        return;
-      }
-
-      $('confluence').innerHTML=
-
-        '<div class="confluence-active">'+
-
-        '<small>TERMINAIS EM CONFLUÊNCIA</small>'+
-
-        '<div class="confluence-numbers">'+
-
-        data.commonTerminals.map(t=>
-
-          '<span>'+t+'</span>'
-
-        ).join('')+
-
-        '</div>'+
-
-        '<small>'+
-        'Projeções coincidentes nos dois lados'+
-        '</small>'+
-
-        '</div>';
-    }
-
-    /* =====================================
-       CONSTRUÇÃO DOS GRÁFICOS
-    ===================================== */
-
-    function renderGraph(
-      target,
-      points,
-      sides,
-      combined=false,
-      patterns={}
-    ){
-
-      if(!points.length){
-
-        $(target).innerHTML=
-          '<p class="empty">'+
-          'Aguardando histórico.</p>';
-
-        return;
-      }
-
-      const width=combined?700:350;
-      const height=combined?300:245;
-
-      const padLeft=combined?32:18;
-      const padRight=combined?26:18;
-
-      const top=30;
-      const bottom=height-45;
-
-      const x=i=>
-        points.length===1
-        ? width/2
-        : padLeft+
-          i*(width-padLeft-padRight)/
-          (points.length-1);
-
-      const y=t=>
-        bottom-t*(bottom-top)/9;
-
-      const grid=Array.from(
-        {length:10},
-        (_,t)=>
-
-          '<line x1="'+padLeft+
-          '" x2="'+(width-padRight)+
-          '" y1="'+y(t)+
-          '" y2="'+y(t)+
-          '" stroke="#655477"'+
-          ' stroke-width="1"'+
-          ' opacity=".25"/>'+
-
-          (
-            combined
-            ? '<text x="8" y="'+
-              (y(t)+4)+
-              '" font-size="12"'+
-              ' fill="#9f93b8">'+
-              t+'</text>'
-            : ''
-          )
-
-      ).join('');
-
-      const guides=points.map((p,i)=>
-
-        '<line x1="'+x(i)+
-        '" x2="'+x(i)+
-        '" y1="'+top+
-        '" y2="'+bottom+
-        '" stroke="#655477"'+
-        ' stroke-width="1"'+
-        ' opacity=".12"/>'
-
-      ).join('');
-
-      /* Linhas originais */
-
-      const lines=sides.map(side=>{
-
-        const stroke=
-          side==='left'?LEFT:RIGHT;
-
-        const field=
-          side==='left'
-          ? 'leftTerminal'
-          : 'rightTerminal';
-
-        const coords=points.map(
-          (p,i)=>x(i)+','+y(p[field])
-        ).join(' ');
-
-        return '<polyline points="'+
-          coords+
-          '" fill="none" stroke="'+
-          stroke+
-          '" stroke-width="'+
-          (combined?3.5:3)+
-          '" stroke-linecap="round"'+
-          ' stroke-linejoin="round"/>';
-
-      }).join('');
-
-      /* Destaque dos blocos reconhecidos */
-
-      const highlights=sides.map(side=>{
-
-        const pattern=patterns[side];
-
-        if(!pattern)return '';
-
-        const stroke=
-          side==='left'?LEFT:RIGHT;
-
-        const field=
-          side==='left'
-          ? 'leftTerminal'
-          : 'rightTerminal';
-
-        const start=Math.max(
-          0,
-          points.length-pattern.length
-        );
-
-        const coords=points
-          .slice(start)
-          .map(
-            (p,i)=>
-              x(start+i)+','+y(p[field])
-          )
-          .join(' ');
-
-        return '<polyline points="'+
-          coords+
-          '" fill="none" stroke="'+
-          stroke+
-          '" stroke-width="12"'+
-          ' opacity=".19"'+
-          ' stroke-linecap="round"'+
-          ' stroke-linejoin="round"/>';
-
-      }).join('');
-
-      /* Pontos dos gráficos */
-
-      const marks=sides.map(side=>{
-
-        const isLeft=side==='left';
-
-        const stroke=isLeft?LEFT:RIGHT;
-
-        const field=isLeft
-          ? 'leftTerminal'
-          : 'rightTerminal';
-
-        const pattern=patterns[side];
-
-        return points.map((p,i)=>{
-
-          const px=x(i);
-          const py=y(p[field]);
-
-          const latest=
-            i===points.length-1;
-
-          const inBlock=
-            pattern &&
-            i>=points.length-pattern.length;
-
-          const equal=
-            p.leftTerminal===
-            p.rightTerminal;
-
-          const labelY=combined
-            ? isLeft?py-12:py+20
-            : py-10;
-
-          return '<g>'+
-
-            '<title>'+
-            'Saiu: '+p.number+
-            ' | Vizinho: '+p[side]+
-            ' | Terminal: '+p[field]+
-            '</title>'+
-
-            (
-              latest || inBlock
-              ? '<circle cx="'+px+
-                '" cy="'+py+
-                '" r="10" fill="'+
-                stroke+
-                '" opacity=".20"/>'
-              : ''
-            )+
-
-            '<circle cx="'+px+
-            '" cy="'+py+
-            '" r="'+
-            (
-              combined&&equal
-              ? isLeft?7:3.5
-              : latest?6:4.5
-            )+
-            '" fill="'+stroke+'"/>'+
-
-            '<text x="'+px+
-            '" y="'+labelY+
-            '" text-anchor="middle"'+
-            ' font-size="'+
-            (combined?19:17)+
-            '" font-weight="700"'+
-            ' fill="'+stroke+'">'+
-            p[field]+
-            '</text>'+
-
-            '</g>';
-
-        }).join('');
-
-      }).join('');
-
-      const results=points.map((p,i)=>
-
-        '<text x="'+x(i)+
-        '" y="'+(height-9)+
-        '" text-anchor="middle"'+
-        ' font-size="'+
-        (combined?15:12)+
-        '" fill="#b3a8c7">'+
-        p.number+
-        '</text>'
-
-      ).join('');
-
-      const sequences=sides.map(side=>{
-
-        const isLeft=side==='left';
-
-        const stroke=isLeft?LEFT:RIGHT;
-
-        const field=isLeft
-          ? 'leftTerminal'
-          : 'rightTerminal';
-
-        return '<div class="sequence"'+
-          ' style="color:'+stroke+'">'+
-
-          (
-            combined
-            ? '<small>'+
-              (isLeft?'ESQ.':'DIR.')+
-              '</small> '
-            : ''
-          )+
-
-          points.map(p=>p[field])
-            .join(' · ')+
-
-          '</div>';
-
-      }).join('');
-
-      $(target).innerHTML=
-
-        '<svg class="terminal-svg"'+
-        ' viewBox="0 0 '+width+
-        ' '+height+'" role="img">'+
-
-        grid+
-        guides+
-        highlights+
-        lines+
-        marks+
-        results+
-
-        '</svg>'+
-
-        sequences;
-    }
-
-    /* =====================================
-       ATUALIZAÇÃO DOS GRÁFICOS
-    ===================================== */
-
-    function renderGraphs(h,data){
-
-      const points=terminalData(
-        h,
-        state.graphWindow
-      );
-
-      renderGraph(
-        'graph-left',
-        points,
-        ['left'],
-        false,
-        data
-      );
-
-      renderGraph(
-        'graph-right',
-        points,
-        ['right'],
-        false,
-        data
-      );
-
-      renderGraph(
-        'graph-combined',
-        points,
-        ['left','right'],
-        true,
-        data
-      );
-
-      const latest=points.at(-1);
-
-      $('last-left').textContent=
-        latest?.leftTerminal ?? '—';
-
-      $('last-right').textContent=
-        latest?.rightTerminal ?? '—';
-
-      $('neighbor-left').textContent=
-        latest
-        ? 'Vizinho '+latest.left
-        : '—';
-
-      $('neighbor-right').textContent=
-        latest
-        ? 'Vizinho '+latest.right
-        : '—';
-
-      $('graph-caption').textContent=
-        points.length+
-        ' giros · Antigo → Recente';
-    }
-
-    /* =====================================
-       TIMELINE
-    ===================================== */
-
-    function renderTimeline(data){
-
-      const {rows,left,right}=data;
-
-      $('left-current').textContent=
-        trend(left.current);
-
-      $('right-current').textContent=
-        trend(right.current);
-
-      $('left-max').textContent=
-        'Maior · '+trend(left.longest);
-
-      $('right-max').textContent=
-        'Maior · '+trend(right.longest);
-
-      const cells=[
-
-        '<small class="head-left">'+
-        'Esq.</small>'+
-
-        '<small class="head-center">'+
-        'Saiu</small>'+
-
-        '<small class="head-right">'+
-        'Dir.</small>'
-      ];
-
-      rows.forEach((row,i)=>{
-
-        const cls=i===0
-          ? ' newest'
-          : '';
-
-        cells.push(
-
-          '<div class="neighbor-row'+
-          cls+
-          '" style="grid-row:'+
-          (i+2)+'">'+
-
-          ball(row.left)+
-
-          '<span class="sign '+
-          (
-            row.leftSign>0?'up':
-            row.leftSign<0?'down':''
-          )+'">'+
-          arrow(row.leftSign)+
-          '</span>'+
-
-          ball(row.number)+
-
-          '<span class="sign '+
-          (
-            row.rightSign>0?'up':
-            row.rightSign<0?'down':''
-          )+'">'+
-          arrow(row.rightSign)+
-          '</span>'+
-
-          ball(row.right)+
-
-          '</div>'
-        );
-      });
-
-      for(
-        const [side,stats]
-        of [['left',left],['right',right]]
-      ){
-
-        stats.runs
-          .filter(run=>run.length>=2)
-          .forEach(run=>{
-
-            cells.push(
-
-              '<div class="run '+side+
-              ' '+(run.sign>0?'up':'down')+
-              '" style="grid-row:'+
-              (run.start+2)+
-              '/span '+(run.length+1)+
-              '"><b>'+
-
-              arrow(run.sign)+
-              run.length+
-
-              '</b></div>'
-            );
-          });
-      }
-
-      $('neighbors').innerHTML=
-        rows.length
-        ? cells.join('')
-        : '<p class="empty">'+
-          'Importe ou insira resultados.</p>';
-    }
-
-    /* =====================================
-       ATUALIZAÇÃO GERAL
-    ===================================== */
-
-    function render(){
-
-      const h=history();
-
-      const data=analyzeGeometry(h);
-
-      $('total').textContent=h.length;
-
-      $('last').innerHTML=
-        h.length
-        ? ball(h.at(-1))
-        : '—';
-
-      $('numbers').innerHTML=
-        h.slice(-14)
-          .map(ball)
-          .join('');
-
-      $('undo').disabled=
-        !state.manual.length;
-
-      $('graph-window').value=
-        String(state.graphWindow);
-
-      renderPattern(
-        'pattern-left',
-        data.left,
-        'left'
-      );
-
-      renderPattern(
-        'pattern-right',
-        data.right,
-        'right'
-      );
-
-      renderConfluence(data);
-
-      renderGraphs(h,data);
-
-      renderTimeline(
-        neighborTimeline(h,15)
-      );
-    }
-
-    /* =====================================
-       SALVAMENTO
-    ===================================== */
-
-    function commit(next){
-
-      state=next;
-
-      let warning='';
-
-      try{
-
-        const old=JSON.parse(
-          localStorage.getItem(key)||
-          '{}'
-        );
-
-        localStorage.setItem(
-          key,
-          JSON.stringify({
-            ...old,
-            ...state
-          })
-        );
-
-      }catch{
-
-        warning=
-          'Sessão em memória. '+
-          'Salvamento indisponível.';
-      }
-
-      render();
-
-      status(warning);
-    }
-
-    /* =====================================
-       TECLADO
-    ===================================== */
-
-    for(let n=0;n<=36;n++){
-
-      const button=
-        document.createElement('button');
-
-      button.type='button';
-      button.className=color(n);
-      button.textContent=n;
-
-      button.addEventListener(
-        'click',
-        ()=>commit({
-          ...state,
-          manual:state.manual.concat(n)
-        })
-      );
-
-      $('keys').appendChild(button);
-    }
-
-    /* =====================================
-       IMPORTAÇÃO
-    ===================================== */
-
-    $('import').addEventListener(
-      'click',
-      ()=>{
-
-        try{
-
-          const seed=parse(
-            $('input').value,
-            $('order').value==='newest'
-          );
-
-          commit({
-            ...state,
-            seed,
-            manual:[]
-          });
-
-          $('input').value='';
-
-        }catch(error){
-
-          status(error.message);
-        }
-      }
-    );
-
-    $('sample').addEventListener(
-      'click',
-      ()=>{
-
-        commit({
-          ...state,
-          seed:[...SAMPLE],
-          manual:[]
-        });
-
-        status('Exemplo · 10 giros.');
-      }
-    );
-
-    $('undo').addEventListener(
-      'click',
-      ()=>{
-
-        if(state.manual.length){
-
-          commit({
-            ...state,
-            manual:state.manual.slice(0,-1)
-          });
-        }
-      }
-    );
-
-    $('graph-window').addEventListener(
-      'change',
-      ()=>{
-
-        const value=Number(
-          $('graph-window').value
-        );
-
-        if(
-          [6,8,10,14,20,30].includes(value)
-        ){
-
-          commit({
-            ...state,
-            graphWindow:value
-          });
-        }
-      }
-    );
-
-    $('export').addEventListener(
-      'click',
-      async()=>{
-
-        const text=history().join(' ');
-
-        $('input').value=text;
-
-        $('order').value='oldest';
-
-        $('input').focus();
-
-        $('input').select();
-
-        try{
-
-          await navigator.clipboard
-            .writeText(text);
-
-          status(
-            'Histórico copiado.'
-          );
-
-        }catch{
-
-          status(
-            'Histórico selecionado para copiar.'
-          );
-        }
-      }
-    );
-
-    $('close').addEventListener(
-      'click',
-      ()=>host.remove()
-    );
-
-    /* =====================================
-       RECUPERAR HISTÓRICO ANTERIOR
-    ===================================== */
+    let warning='';
 
     try{
 
-      const saved=JSON.parse(
-        localStorage.getItem(key)||'null'
+      const old=JSON.parse(
+        localStorage.getItem(KEY)||'{}'
       );
 
-      if(saved){
+      localStorage.setItem(
+        KEY,
+        JSON.stringify({
+          ...old,
+          ...state
+        })
+      );
 
-        if(
-          !Array.isArray(saved.seed) ||
-          saved.seed.length>200 ||
-          !saved.seed.every(valid) ||
-          !Array.isArray(saved.manual) ||
-          !saved.manual.every(valid)
-        ){
+    }catch(e){
 
-          throw Error(
-            'Sessão salva inválida.'
-          );
-        }
-
-        state={
-          seed:saved.seed,
-          manual:saved.manual,
-          graphWindow:
-            [6,8,10,14,20,30].includes(
-              saved.graphWindow
-            )
-            ? saved.graphWindow
-            : 14
-        };
-      }
-
-    }catch(error){
-
-      status(error.message);
+      warning='Sessão em memória.';
     }
 
     render();
+
+    status(warning);
   }
 
-  /* =====================================
-     INTERFACE VISUAL
-  ===================================== */
+  /* =================================
+     INDICAÇÃO SIMPLES
+     TERMINAL + CASA + VIZINHO
+  ================================= */
 
-  const VIEW=`
+  function renderPattern(
+    target,
+    pattern,
+    memory,
+    side
+  ){
+
+    const stroke=
+      side==='left'?LEFT:RIGHT;
+
+    const sideName=
+      side==='left'
+      ?'Vizinho esquerdo'
+      :'Vizinho direito';
+
+    if(!pattern){
+
+      $(target).innerHTML=`
+        <div class="waiting">
+          <b>AGUARDANDO BLOCO</b>
+          <small>Sem padrão geométrico</small>
+        </div>
+      `;
+
+      return;
+    }
+
+    const block=pattern.block
+      .map(n=>`
+        <span
+          class="terminal-ball"
+          style="color:${stroke};
+          border-color:${stroke}"
+        >${n}</span>
+      `)
+      .join(
+        '<span class="arrow">→</span>'
+      );
+
+    const indications=
+      pattern.targets.map(terminal=>{
+
+        const best=bestHouse(
+          memory,
+          terminal
+        );
+
+        const actualNumbers=
+          numbersForTerminal(
+            terminal,
+            side
+          );
+
+        const neighborsList=
+          terminalNumbers(terminal);
+
+        return `
+          <div class="indication">
+
+            <small>
+              TERMINAL ${terminal}
+            </small>
+
+            <div
+              class="house"
+              style="color:${stroke}"
+            >
+              ${best.label}
+            </div>
+
+            <small>
+              ${sideName}
+            </small>
+
+            <div class="neighbor-numbers">
+              ${neighborsList.join(' · ')}
+            </div>
+
+            <small>
+              Números correspondentes
+            </small>
+
+            <div class="result-balls">
+              ${actualNumbers.map(ball).join('')}
+            </div>
+
+          </div>
+        `;
+
+      }).join('');
+
+    $(target).innerHTML=`
+
+      <div class="tags">
+
+        <span>${pattern.parity}</span>
+
+        <span>SALTO ${pattern.jump}</span>
+
+      </div>
+
+      <div class="direction">
+        ${pattern.direction}
+      </div>
+
+      <div class="block">
+        ${block}
+      </div>
+
+      <div class="projection-grid">
+
+        <div>
+
+          <small>CONTINUIDADE</small>
+
+          <strong style="color:${stroke}">
+            ${pattern.continuation}
+          </strong>
+
+        </div>
+
+        <div>
+
+          <small>RETORNO</small>
+
+          <strong style="color:${stroke}">
+            ${pattern.returnTerminal}
+          </strong>
+
+        </div>
+
+      </div>
+
+      <div class="projection">
+
+        <small>PROJEÇÃO GEOMÉTRICA</small>
+
+        <strong style="color:${stroke}">
+          ${pattern.targets.join(' · ')}
+        </strong>
+
+      </div>
+
+      ${indications}
+    `;
+  }
+
+  /* =================================
+     CONFLUÊNCIA BILATERAL
+
+     Exibe apenas terminais comuns
+     e suas casas em cada lado.
+  ================================= */
+
+  function renderConfluence(data){
+
+    if(!data.common.length){
+
+      $('confluence').innerHTML=`
+        <div class="waiting compact">
+          Sem terminais em comum
+        </div>
+      `;
+
+      return;
+    }
+
+    $('confluence').innerHTML=
+      data.common.map(t=>{
+
+        const l=bestHouse(
+          data.leftMemory,
+          t
+        );
+
+        const r=bestHouse(
+          data.rightMemory,
+          t
+        );
+
+        return `
+
+          <div class="common-card">
+
+            <strong class="common-terminal">
+              Terminal ${t}
+            </strong>
+
+            <div class="common-row">
+
+              <div>
+
+                <small style="color:${LEFT}">
+                  ESQUERDO
+                </small>
+
+                <b>${l.label}</b>
+
+              </div>
+
+              <div>
+
+                <small style="color:${RIGHT}">
+                  DIREITO
+                </small>
+
+                <b>${r.label}</b>
+
+              </div>
+
+            </div>
+
+          </div>
+        `;
+
+      }).join('');
+  }
+
+  /* =================================
+     GRÁFICOS INDIVIDUAIS
+  ================================= */
+
+  function renderGraph(
+    target,
+    points,
+    side,
+    pattern
+  ){
+
+    if(!points.length){
+
+      $(target).innerHTML=`
+        <p class="waiting">
+          Aguardando histórico.
+        </p>
+      `;
+
+      return;
+    }
+
+    const stroke=
+      side==='left'?LEFT:RIGHT;
+
+    const field=
+      side==='left'
+      ?'leftTerminal'
+      :'rightTerminal';
+
+    const width=350;
+    const height=245;
+
+    const pad=20;
+    const top=26;
+    const bottom=202;
+
+    const x=i=>
+      points.length===1
+      ?width/2
+      :pad+i*(width-2*pad)/
+        (points.length-1);
+
+    const y=t=>
+      bottom-t*(bottom-top)/9;
+
+    const grid=Array.from(
+      {length:10},
+      (_,t)=>`
+
+        <line
+          x1="${pad}"
+          x2="${width-pad}"
+          y1="${y(t)}"
+          y2="${y(t)}"
+          stroke="#655477"
+          opacity=".25"
+        />
+
+        <text
+          x="4"
+          y="${y(t)+4}"
+          fill="#9f93b8"
+          font-size="10"
+        >${t}</text>
+
+      `
+    ).join('');
+
+    const guides=points.map((p,i)=>`
+
+      <line
+        x1="${x(i)}"
+        x2="${x(i)}"
+        y1="${top}"
+        y2="${bottom}"
+        stroke="#655477"
+        opacity=".12"
+      />
+
+    `).join('');
+
+    const coords=points.map(
+      (p,i)=>`${x(i)},${y(p[field])}`
+    ).join(' ');
+
+    let highlight='';
+
+    if(pattern){
+
+      const start=Math.max(
+        0,
+        points.length-pattern.length
+      );
+
+      const blockCoords=points
+        .slice(start)
+        .map((p,i)=>
+          `${x(start+i)},${y(p[field])}`
+        ).join(' ');
+
+      highlight=`
+
+        <polyline
+          points="${blockCoords}"
+          fill="none"
+          stroke="${stroke}"
+          stroke-width="12"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          opacity=".18"
+        />
+
+      `;
+    }
+
+    const marks=points.map((p,i)=>{
+
+      const latest=
+        i===points.length-1;
+
+      const active=
+        pattern&&
+        i>=points.length-pattern.length;
+
+      return `
+
+        <g>
+
+          <title>
+            Saiu: ${p.number}
+            | Vizinho: ${p[side]}
+            | Terminal: ${p[field]}
+          </title>
+
+          ${
+            latest||active
+            ?`
+              <circle
+                cx="${x(i)}"
+                cy="${y(p[field])}"
+                r="9"
+                fill="${stroke}"
+                opacity=".20"
+              />
+            `
+            :''
+          }
+
+          <circle
+            cx="${x(i)}"
+            cy="${y(p[field])}"
+            r="${latest?5.5:4}"
+            fill="${stroke}"
+          />
+
+          <text
+            x="${x(i)}"
+            y="${y(p[field])-10}"
+            text-anchor="middle"
+            font-size="16"
+            font-weight="700"
+            fill="${stroke}"
+          >${p[field]}</text>
+
+          <text
+            x="${x(i)}"
+            y="${height-10}"
+            text-anchor="middle"
+            font-size="12"
+            fill="#b3a8c7"
+          >${p.number}</text>
+
+        </g>
+
+      `;
+
+    }).join('');
+
+    $(target).innerHTML=`
+
+      <svg
+        class="terminal-svg"
+        viewBox="0 0 ${width} ${height}"
+      >
+
+        ${grid}
+
+        ${guides}
+
+        ${highlight}
+
+        <polyline
+          points="${coords}"
+          fill="none"
+          stroke="${stroke}"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+
+        ${marks}
+
+      </svg>
+
+      <div
+        class="sequence"
+        style="color:${stroke}"
+      >
+        ${points.map(p=>p[field]).join(' · ')}
+      </div>
+
+    `;
+  }
+
+  /* =================================
+     TIMELINE
+  ================================= */
+
+  function renderTimeline(history){
+
+    const rows=neighborTimeline(
+      history,
+      15
+    );
+
+    const arrow=sign=>
+      sign===null?'':
+      sign>0?'↑':
+      sign<0?'↓':'=';
+
+    const signClass=sign=>
+      sign>0?'up':
+      sign<0?'down':'';
+
+    $('timeline').innerHTML=`
+
+      <div class="timeline-header">
+
+        <span>Esquerdo</span>
+
+        <span>Saiu</span>
+
+        <span>Direito</span>
+
+      </div>
+
+      ${rows.map((p,i)=>`
+
+        <div class="timeline-row
+          ${i===0?'newest':''}">
+
+          ${ball(p.left)}
+
+          <span
+            class="sign ${signClass(p.leftSign)}"
+          >
+            ${arrow(p.leftSign)}
+          </span>
+
+          ${ball(p.number)}
+
+          <span
+            class="sign ${signClass(p.rightSign)}"
+          >
+            ${arrow(p.rightSign)}
+          </span>
+
+          ${ball(p.right)}
+
+        </div>
+
+      `).join('')}
+
+    `;
+  }
+
+  /* =================================
+     ATUALIZAÇÃO AUTOMÁTICA
+  ================================= */
+
+  function render(){
+
+    const h=history();
+
+    const data=analyzeHistory(h);
+
+    $('total').textContent=h.length;
+
+    $('last').innerHTML=
+      h.length
+      ?ball(h.at(-1))
+      :'—';
+
+    $('numbers').innerHTML=
+      h.slice(-14)
+        .map(ball)
+        .join('');
+
+    $('undo').disabled=
+      !state.manual.length;
+
+    $('graph-window').value=
+      String(state.graphWindow);
+
+    renderPattern(
+      'pattern-left',
+      data.leftPattern,
+      data.leftMemory,
+      'left'
+    );
+
+    renderPattern(
+      'pattern-right',
+      data.rightPattern,
+      data.rightMemory,
+      'right'
+    );
+
+    renderConfluence(data);
+
+    const points=data.points.slice(
+      -state.graphWindow
+    );
+
+    renderGraph(
+      'graph-left',
+      points,
+      'left',
+      data.leftPattern
+    );
+
+    renderGraph(
+      'graph-right',
+      points,
+      'right',
+      data.rightPattern
+    );
+
+    const last=points.at(-1);
+
+    $('last-left').textContent=
+      last?.leftTerminal??'—';
+
+    $('last-right').textContent=
+      last?.rightTerminal??'—';
+
+    $('neighbor-left').textContent=
+      last
+      ?'Vizinho '+last.left
+      :'—';
+
+    $('neighbor-right').textContent=
+      last
+      ?'Vizinho '+last.right
+      :'—';
+
+    renderTimeline(h);
+  }
+
+  /* =================================
+     TECLADO
+  ================================= */
+
+  for(let n=0;n<=36;n++){
+
+    const button=
+      document.createElement('button');
+
+    button.type='button';
+
+    button.className=color(n);
+
+    button.textContent=n;
+
+    button.addEventListener(
+      'click',
+      ()=>{
+
+        state.manual.push(n);
+
+        commit();
+      }
+    );
+
+    $('keys').appendChild(button);
+  }
+
+  /* =================================
+     IMPORTAÇÃO DO HISTÓRICO
+  ================================= */
+
+  $('import').addEventListener(
+    'click',
+    ()=>{
+
+      try{
+
+        const seed=parse(
+          $('input').value,
+          $('order').value==='newest'
+        );
+
+        state.seed=seed;
+
+        state.manual=[];
+
+        $('input').value='';
+
+        commit();
+
+        status(
+          seed.length+
+          ' resultados analisados.'
+        );
+
+      }catch(error){
+
+        status(error.message);
+      }
+    }
+  );
+
+  $('sample').addEventListener(
+    'click',
+    ()=>{
+
+      state.seed=[
+        31,23,11,12,5,25,13,4,
+        10,28,7,2,10,14,16,23,
+        14,32,32,1,21,25,3,9,
+        18,26,18,31,17,35,7,31,
+        23,1,24,22,5,7,9,21,
+        33,16,13,23,31,13,4,4,
+        23,18,7,24,2,11,30,0,
+        4,13,23,1,31,32,36,21,
+        27,7,11,27,5,29,20,6
+      ];
+
+      state.manual=[];
+
+      commit();
+
+      status('Exemplo: 72 resultados.');
+    }
+  );
+
+  $('undo').addEventListener(
+    'click',
+    ()=>{
+
+      if(state.manual.length){
+
+        state.manual.pop();
+
+        commit();
+      }
+    }
+  );
+
+  $('graph-window').addEventListener(
+    'change',
+    ()=>{
+
+      state.graphWindow=Number(
+        $('graph-window').value
+      );
+
+      commit();
+    }
+  );
+
+  $('export').addEventListener(
+    'click',
+    async()=>{
+
+      const text=history().join(' ');
+
+      $('input').value=text;
+
+      $('order').value='oldest';
+
+      $('input').focus();
+
+      $('input').select();
+
+      try{
+
+        await navigator.clipboard
+          .writeText(text);
+
+        status('Histórico copiado.');
+
+      }catch(e){
+
+        status(
+          'Histórico selecionado para copiar.'
+        );
+      }
+    }
+  );
+
+  $('close').addEventListener(
+    'click',
+    ()=>host.remove()
+  );
+
+  render();
+}
+
+/* ===================================
+   INTERFACE VISUAL
+=================================== */
+
+const VIEW=`
 
 <style>
 
@@ -1282,53 +1385,41 @@
   box-sizing:border-box;
 }
 
-button,input,textarea,select{
-  font:inherit;
-}
-
-button{
-  cursor:pointer;
-}
-
-button:disabled{
-  opacity:.45;
-  cursor:default;
-}
-
 main{
   max-width:900px;
   margin:auto;
-  padding:12px;
+  padding:10px;
 }
 
 header{
   display:flex;
-  align-items:center;
   justify-content:space-between;
-  gap:12px;
-  margin-bottom:15px;
+  align-items:center;
+  gap:10px;
+  margin-bottom:12px;
 }
 
 h1{
   margin:0;
-  font-size:25px;
+  font-size:24px;
   letter-spacing:-.7px;
 }
 
 h1 span{
-  color:#9c7bff;
+  color:#a88aff;
 }
 
 h2{
   margin:0;
   font-size:12px;
-  letter-spacing:1.4px;
+  letter-spacing:1px;
   text-transform:uppercase;
-  font-weight:700;
 }
 
-p{
-  margin:8px 0;
+h3{
+  margin:4px 0 12px;
+  font-size:11px;
+  text-align:center;
 }
 
 small{
@@ -1337,72 +1428,66 @@ small{
 }
 
 header p{
+  margin:4px 0;
   color:#a49bb9;
-  font-size:12px;
-  margin:3px 0 0;
+  font-size:11px;
 }
 
-button,select,input{
-  border:1px solid #39304e;
-  border-radius:8px;
-  background:#201932;
+button,select,textarea{
+  font:inherit;
   color:#eeeafa;
-  padding:9px 11px;
+  background:#201932;
+  border:1px solid #443758;
+  border-radius:8px;
+}
+
+button,select{
   min-height:40px;
+  padding:8px 10px;
+}
+
+button{
+  cursor:pointer;
+}
+
+button:disabled{
+  opacity:.4;
 }
 
 button.primary{
   background:#7650e7;
   border-color:#a88aff;
-  color:#fff;
-}
-
-button:hover{
-  filter:brightness(1.16);
-}
-
-button:focus-visible,
-textarea:focus-visible,
-select:focus-visible{
-  outline:2px solid #b79cff;
-  outline-offset:2px;
 }
 
 .panel{
+  padding:12px;
   background:#181227;
   border:1px solid #30263f;
   border-radius:12px;
-  padding:14px;
-  margin-bottom:12px;
-  min-width:0;
+  margin-bottom:10px;
 }
 
 .panel-head{
   display:flex;
-  align-items:center;
   justify-content:space-between;
-  gap:10px;
-  margin-bottom:12px;
+  align-items:center;
+  gap:8px;
+  margin-bottom:10px;
 }
 
 textarea{
-  display:block;
   width:100%;
-  border:1px solid #3f3356;
-  border-radius:8px;
-  background:#100c1c;
-  color:#eeeafa;
+  min-height:70px;
   padding:10px;
+  background:#100c1c;
   resize:vertical;
-  min-height:72px;
 }
 
 .actions{
   display:flex;
-  gap:7px;
   flex-wrap:wrap;
-  align-items:center;
-  margin-top:10px;
+  gap:6px;
+  margin-top:8px;
 }
 
 .actions select{
@@ -1412,29 +1497,29 @@ textarea{
 
 #status{
   min-height:20px;
-  margin:8px 0 0;
+  font-size:11px;
   color:#d5b9ff;
-  font-size:12px;
+  margin:8px 0;
 }
 
 .numbers{
   display:flex;
-  gap:5px;
   flex-wrap:wrap;
-  min-height:32px;
+  gap:5px;
+  min-height:30px;
 }
 
 .ball{
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  width:29px;
-  height:29px;
-  flex:none;
+  width:28px;
+  height:28px;
+  border:1px solid #665c7b;
   border-radius:50%;
   font-size:12px;
-  font-weight:650;
-  border:1px solid #6a5c80;
+  font-weight:700;
+  flex:none;
 }
 
 .ball.red,.keys .red{
@@ -1457,24 +1542,24 @@ textarea{
   grid-template-columns:
     repeat(7,minmax(0,1fr));
   gap:5px;
-  margin:14px 0 0;
+  margin-top:12px;
 }
 
 .keys button{
   padding:5px 0;
-  min-height:40px;
-  font-weight:700;
+  min-height:42px;
   font-size:15px;
+  font-weight:700;
 }
 
 .stat-row{
   display:grid;
   grid-template-columns:1fr 1fr;
-  gap:10px;
+  gap:8px;
 }
 
 .stat-row>div{
-  padding:10px;
+  padding:9px;
   text-align:center;
   background:#20192f;
   border-radius:8px;
@@ -1483,37 +1568,30 @@ textarea{
 .stat-row strong{
   display:block;
   font-size:24px;
-  margin:5px 0;
+  margin-top:5px;
 }
 
 .stat-row .ball{
-  width:37px;
-  height:37px;
-  font-size:17px;
+  width:36px;
+  height:36px;
+  font-size:16px;
 }
 
-/* MOTOR DE PADRÕES */
+/* RADAR DE PADRÕES */
 
 .pattern-grid{
   display:grid;
   grid-template-columns:
     minmax(0,1fr) minmax(0,1fr);
-  gap:8px;
+  gap:7px;
 }
 
 .pattern-card{
-  padding:10px 6px;
-  border:1px solid #443758;
-  background:#20192f;
-  border-radius:10px;
   min-width:0;
-}
-
-.pattern-card h3{
-  margin:3px 0 12px;
-  font-size:11px;
-  text-align:center;
-  letter-spacing:.5px;
+  padding:9px 5px;
+  background:#20192f;
+  border:1px solid #443758;
+  border-radius:10px;
 }
 
 .left-title{
@@ -1524,52 +1602,43 @@ textarea{
   color:#60bdf0;
 }
 
-.pattern-status{
+.tags{
   display:flex;
   flex-wrap:wrap;
   justify-content:center;
-  gap:5px;
+  gap:4px;
 }
 
-.pattern-tag{
-  padding:4px 7px;
+.tags span{
   background:#352748;
-  color:#ded1fa;
   border-radius:5px;
+  padding:4px 6px;
   font-size:10px;
   font-weight:700;
 }
 
-.pattern-direction{
+.direction{
   text-align:center;
   font-size:10px;
-  margin:8px 0 4px;
-  color:#d0c4e7;
-  font-weight:650;
+  margin-top:8px;
+  color:#cbbde5;
 }
 
-.pattern-level{
-  text-align:center;
-  font-size:9px;
-  color:#a99abb;
-  margin:3px 0 10px;
-}
-
-.block-flow{
+.block{
   display:flex;
   flex-wrap:wrap;
   justify-content:center;
   align-items:center;
   gap:4px;
-  padding:10px 0;
+  padding:12px 0;
 }
 
 .terminal-ball{
   display:inline-flex;
+  justify-content:center;
+  align-items:center;
   width:29px;
   height:29px;
-  align-items:center;
-  justify-content:center;
   border:1px solid;
   border-radius:50%;
   background:#130f21;
@@ -1577,178 +1646,185 @@ textarea{
   font-weight:750;
 }
 
-.block-arrow{
+.arrow{
   color:#a49bb9;
-  font-size:12px;
+  font-size:11px;
 }
 
 .projection-grid{
   display:grid;
   grid-template-columns:1fr 1fr;
-  gap:5px;
-  margin:9px 0;
+  gap:4px;
 }
 
-.projection{
+.projection-grid>div{
+  text-align:center;
   background:#130f21;
   border:1px solid #39304e;
   border-radius:7px;
-  padding:8px 2px;
+  padding:7px 2px;
+}
+
+.projection-grid small{
+  display:block;
+  font-size:8px;
+}
+
+.projection-grid strong{
+  display:block;
+  font-size:27px;
+}
+
+.projection{
   text-align:center;
+  background:#171124;
+  border-radius:7px;
+  padding:9px 3px;
+  margin-top:7px;
 }
 
 .projection small{
   display:block;
-  font-size:8px;
-  letter-spacing:.2px;
+  font-size:9px;
 }
 
 .projection strong{
   display:block;
-  font-size:31px;
-  font-weight:800;
-  line-height:1.3;
+  font-size:29px;
 }
 
-.pattern-target{
-  padding:10px 3px;
+/* TERMINAL E CASA */
+
+.indication{
+  background:#130f21;
+  border:1px solid #443758;
+  border-radius:8px;
+  margin-top:8px;
+  padding:10px 4px;
   text-align:center;
-  background:#171124;
-  border-radius:7px;
 }
 
-.pattern-target small{
+.indication>small{
   display:block;
-  font-size:9px;
+  font-size:10px;
 }
 
-.pattern-target b{
-  display:block;
-  font-size:28px;
-  margin-top:3px;
+.house{
+  font-size:17px;
+  font-weight:800;
+  line-height:1.4;
+  margin:6px 0 10px;
+}
+
+.neighbor-numbers{
+  font-size:12px;
+  font-weight:650;
+  margin:5px 0 10px;
+}
+
+.result-balls{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:4px;
+  margin-top:7px;
+}
+
+.result-balls .ball{
+  width:25px;
+  height:25px;
+  font-size:11px;
 }
 
 .waiting{
   text-align:center;
-  padding:22px 4px;
   color:#a49bb9;
+  padding:22px 4px;
+  font-size:11px;
 }
 
-.waiting b{
-  display:block;
-  font-size:10px;
-  margin:6px 0;
-}
-
+.waiting b,
 .waiting small{
   display:block;
-  font-size:10px;
+  margin:5px 0;
 }
 
-.waiting-dot{
-  display:inline-block;
-  width:9px;
-  height:9px;
-  background:#756787;
-  border-radius:50%;
+.waiting.compact{
+  padding:10px 4px;
 }
 
-.confluence-card{
-  margin-top:9px;
+/* CONFLUÊNCIA */
+
+.confluence{
   background:#130f21;
   border:1px solid #39304e;
   border-radius:9px;
-  padding:10px;
+  padding:10px 6px;
+  margin-top:8px;
   text-align:center;
 }
 
-.confluence-active{
-  padding:8px 0;
+.common-card{
+  padding:10px 4px;
 }
 
-.confluence-active small{
+.common-terminal{
   display:block;
-  color:#c3b3de;
+  color:#b79cff;
+  font-size:20px;
+  margin-bottom:9px;
+}
+
+.common-row{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:5px;
+}
+
+.common-row>div{
+  background:#20192f;
+  padding:8px 3px;
+  border-radius:7px;
+}
+
+.common-row small{
+  display:block;
   font-size:10px;
 }
 
-.confluence-numbers{
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  gap:8px;
-  margin:12px 0;
-}
-
-.confluence-numbers span{
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  width:49px;
-  height:49px;
-  border:2px solid #b79cff;
-  background:#352748;
-  color:#e3d7ff;
-  border-radius:50%;
-  font-size:28px;
-  font-weight:800;
-}
-
-/* GRÁFICOS */
-
-.graph-header{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:8px;
-  margin-bottom:8px;
-}
-
-#graph-window{
-  padding:5px;
-  min-height:32px;
-  font-size:12px;
-}
-
-.graph-caption{
+.common-row b{
   display:block;
-  text-align:center;
-  margin:6px 0 12px;
+  font-size:14px;
+  margin-top:5px;
 }
+
+/* GEOMETRIA INDIVIDUAL */
 
 .terminal-charts{
   display:grid;
   grid-template-columns:
     minmax(0,1fr) minmax(0,1fr);
-  gap:7px;
+  gap:6px;
 }
 
 .terminal-card{
+  min-width:0;
   background:#20192f;
   border:1px solid #39304e;
   border-radius:10px;
-  padding:7px 4px;
-  min-width:0;
+  padding:6px 3px;
   overflow:hidden;
-}
-
-.terminal-card h3{
-  font-size:11px;
-  text-align:center;
-  letter-spacing:.5px;
-  margin:5px 0 7px;
 }
 
 .terminal-svg{
   display:block;
   width:100%;
   height:auto;
-  overflow:visible;
 }
 
 .sequence{
   text-align:center;
-  font-size:11px;
+  font-size:10px;
   font-weight:650;
   line-height:1.8;
   padding:7px 3px;
@@ -1769,7 +1845,6 @@ textarea{
 .latest-terminal strong{
   display:block;
   font-size:28px;
-  line-height:1.3;
 }
 
 #last-left{
@@ -1780,231 +1855,85 @@ textarea{
   color:#60bdf0;
 }
 
-.combined-card{
-  background:#20192f;
-  border:1px solid #443758;
-  border-radius:10px;
-  margin-top:10px;
-  padding:10px 5px;
-}
-
-.combined-card h3{
-  margin:3px 0 10px;
-  font-size:12px;
-  letter-spacing:1px;
-  text-align:center;
-}
-
-.legend{
-  display:flex;
-  justify-content:center;
-  align-items:center;
-  gap:16px;
-  margin:7px 0;
+#graph-window{
+  min-height:32px;
   font-size:11px;
-  font-weight:650;
-}
-
-.legend-left{
-  color:#ffc45e;
-}
-
-.legend-right{
-  color:#60bdf0;
-}
-
-.legend-line{
-  display:inline-block;
-  width:19px;
-  height:3px;
-  vertical-align:middle;
-  background:currentColor;
-  margin-right:4px;
-  border-radius:2px;
-}
-
-.graph-note{
-  text-align:center;
-  font-size:10px;
-  color:#a49bb9;
-  margin:8px 0 0;
+  padding:5px;
 }
 
 /* TIMELINE */
 
-.trend-cards{
+.timeline-header{
   display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:9px;
-  margin-bottom:15px;
-}
-
-.trend-cards>div{
+  grid-template-columns:1fr 1fr 1fr;
   text-align:center;
-  background:#20192f;
-  padding:9px;
-  border-radius:7px;
+  color:#a49bb9;
+  font-size:11px;
+  margin-bottom:7px;
 }
 
-.trend-cards b{
-  display:block;
-  color:#bdabeb;
-  font-size:13px;
-  margin:6px 0;
-}
-
-.trend-cards small{
-  display:block;
-  font-size:10px;
-}
-
-.neighbor-grid{
+.timeline-row{
   display:grid;
   grid-template-columns:
-    37px repeat(5,minmax(0,1fr)) 37px;
-  grid-auto-rows:41px;
-  position:relative;
-  align-items:center;
-  text-align:center;
-}
-
-.neighbor-grid>.empty{
-  grid-column:1/-1;
-}
-
-.head-left{
-  grid-column:2/4;
-}
-
-.head-center{
-  grid-column:4;
-}
-
-.head-right{
-  grid-column:5/7;
-}
-
-.neighbor-row{
-  display:grid;
-  grid-template-columns:
-    repeat(5,minmax(0,1fr));
-  grid-column:2/7;
-  align-items:center;
+    1fr .5fr 1fr .5fr 1fr;
   justify-items:center;
-  height:41px;
+  align-items:center;
+  min-height:40px;
+  border-bottom:1px solid #30263f;
 }
 
-.neighbor-row.newest{
+.timeline-row.newest{
   background:#2b1f42;
-  outline:1px solid #523c76;
+  border-radius:6px;
 }
 
 .sign{
-  font-size:15px;
+  font-size:17px;
   font-weight:700;
 }
 
 .up{
-  color:#6ccee4;
+  color:#60bdf0;
 }
 
 .down{
-  color:#ffb274;
-}
-
-.run{
-  height:100%;
-  display:flex;
-  align-items:center;
-  font-size:10px;
-  z-index:1;
-}
-
-.run.left{
-  grid-column:1;
-  border-right:2px solid currentColor;
-  justify-content:flex-start;
-}
-
-.run.right{
-  grid-column:7;
-  border-left:2px solid currentColor;
-  justify-content:flex-end;
-}
-
-.run b{
-  background:#211a30;
-  padding:2px;
-}
-
-.empty{
-  color:#9c90b0;
-  font-size:12px;
-  text-align:center;
-  padding:15px 0;
-}
-
-details{
-  margin-top:12px;
-}
-
-summary{
-  cursor:pointer;
-  color:#ad9cc6;
-  font-size:11px;
+  color:#ffc45e;
 }
 
 .note{
-  color:#9f92b5;
-  font-size:11px;
+  color:#a49bb9;
+  font-size:10px;
   line-height:1.6;
+  text-align:center;
+  margin:8px 0 0;
 }
 
-@media(max-width:700px){
+@media(max-width:600px){
 
   main{
-    padding:8px;
-  }
-
-  h1{
-    font-size:23px;
+    padding:7px;
   }
 
   .panel{
-    padding:10px;
-  }
-
-  .terminal-charts{
-    gap:5px;
-  }
-
-  .terminal-card{
-    padding:5px 2px;
-  }
-
-  .terminal-card h3{
-    font-size:10px;
-  }
-
-  .sequence{
-    font-size:10px;
-  }
-
-  .combined-card{
-    padding:8px 2px;
-  }
-
-  .pattern-card{
-    padding:8px 4px;
+    padding:9px;
   }
 
   .pattern-grid{
     gap:5px;
   }
 
-  .actions button{
-    min-height:44px;
+  .pattern-card{
+    padding:8px 4px;
   }
+
+  .house{
+    font-size:15px;
+  }
+
+  .terminal-card h3{
+    font-size:10px;
+  }
+
 }
 
 </style>
@@ -2016,14 +1945,16 @@ summary{
   <div>
 
     <h1>
-      Vitória <span>Radar V3</span>
+      Vitória <span>Radar V4</span>
     </h1>
 
-    <p>Geometria de blocos · Pares e ímpares</p>
+    <p>
+      Geometria · Memória de cinco giros
+    </p>
 
   </div>
 
-  <button id="close" type="button">
+  <button id="close">
     Fechar
   </button>
 
@@ -2037,7 +1968,7 @@ summary{
 
     <h2>Histórico</h2>
 
-    <button id="sample" type="button">
+    <button id="sample">
       Exemplo
     </button>
 
@@ -2046,9 +1977,8 @@ summary{
   <textarea
     id="input"
     rows="3"
-    placeholder="Cole até 200 números de 0 a 36"
-    aria-label="Histórico">
-  </textarea>
+    placeholder="Cole o histórico completo"
+  ></textarea>
 
   <div class="actions">
 
@@ -2066,8 +1996,8 @@ summary{
 
     <button
       id="import"
-      type="button"
-      class="primary">
+      class="primary"
+    >
       Importar
     </button>
 
@@ -2075,25 +2005,31 @@ summary{
 
   <div class="actions">
 
-    <button id="undo" type="button">
+    <button id="undo">
       Apagar último
     </button>
 
-    <button id="export" type="button">
+    <button id="export">
       Copiar histórico
     </button>
 
   </div>
 
-  <div id="status" role="status"></div>
+  <div id="status"></div>
 
-  <div id="numbers" class="numbers"></div>
+  <div
+    id="numbers"
+    class="numbers"
+  ></div>
 
-  <div id="keys" class="keys"></div>
+  <div
+    id="keys"
+    class="keys"
+  ></div>
 
 </section>
 
-<!-- ÚLTIMO RESULTADO -->
+<!-- RESULTADO -->
 
 <section class="panel">
 
@@ -2119,7 +2055,7 @@ summary{
 
 </section>
 
-<!-- RADAR DE PADRÕES -->
+<!-- RADAR -->
 
 <section class="panel">
 
@@ -2155,7 +2091,7 @@ summary{
 
   </div>
 
-  <div class="confluence-card">
+  <div class="confluence">
 
     <h2>Confluência bilateral</h2>
 
@@ -2163,54 +2099,20 @@ summary{
 
   </div>
 
-  <details>
-
-    <summary>
-      Regras geométricas
-    </summary>
-
-    <p class="note">
-
-      Pares: 0, 2, 4, 6, 8.<br>
-
-      Ímpares: 1, 3, 5, 7, 9.<br>
-
-      Saltos circulares: +2, -2, +4, -4.<br><br>
-
-      3 → 5: continuidade 7, retorno 1.<br>
-
-      3 → 7: continuidade 1, retorno 9.<br>
-
-      4 → 6: continuidade 8, retorno 2.<br>
-
-      4 → 8: continuidade 2, retorno 0.<br>
-
-      7 → 5: continuidade 3, retorno 9.<br><br>
-
-      O retorno parte do primeiro ponto
-      do bloco. A continuidade parte
-      do último ponto.<br><br>
-
-      Dois pontos formam um bloco inicial.
-      Três ou mais pontos formam um bloco
-      ampliado, desde que mantenham
-      o mesmo salto circular.<br><br>
-
-      As projeções são geométricas e não
-      demonstram capacidade de prever
-      resultados aleatórios.
-
-    </p>
-
-  </details>
+  <p class="note">
+    Casa indicada: maior frequência histórica
+    do primeiro acerto do terminal
+    dentro de cinco giros.
+    Não representa previsão garantida.
+  </p>
 
 </section>
 
-<!-- GEOMETRIA DOS TERMINAIS -->
+<!-- GRÁFICOS INDIVIDUAIS -->
 
 <section class="panel">
 
-  <div class="graph-header">
+  <div class="panel-head">
 
     <h2>Geometria dos terminais</h2>
 
@@ -2233,11 +2135,6 @@ summary{
     </select>
 
   </div>
-
-  <small
-    id="graph-caption"
-    class="graph-caption">
-  </small>
 
   <div class="terminal-charts">
 
@@ -2283,51 +2180,9 @@ summary{
 
   </div>
 
-  <!-- GEOMETRIA UNIFICADA -->
-
-  <div class="combined-card">
-
-    <h3>GEOMETRIA UNIFICADA</h3>
-
-    <div class="legend">
-
-      <span class="legend-left">
-
-        <i class="legend-line"></i>
-
-        Esquerdo
-
-      </span>
-
-      <span class="legend-right">
-
-        <i class="legend-line"></i>
-
-        Direito
-
-      </span>
-
-    </div>
-
-    <div id="graph-combined"></div>
-
-    <p class="graph-note">
-
-      As duas linhas utilizam os mesmos
-      giros e a mesma escala de 0 a 9.
-
-    </p>
-
-  </div>
-
-  <p class="graph-note">
-
-    Pontos: terminais dos vizinhos.<br>
-
-    Números inferiores: resultados sorteados.<br>
-
-    Linhas destacadas: blocos identificados.
-
+  <p class="note">
+    Antigo → Recente.
+    Números inferiores: resultados sorteados.
   </p>
 
 </section>
@@ -2344,55 +2199,7 @@ summary{
 
   </div>
 
-  <div class="trend-cards">
-
-    <div>
-
-      <small>Vizinho esquerdo</small>
-
-      <b id="left-current"></b>
-
-      <small id="left-max"></small>
-
-    </div>
-
-    <div>
-
-      <small>Vizinho direito</small>
-
-      <b id="right-current"></b>
-
-      <small id="right-max"></small>
-
-    </div>
-
-  </div>
-
-  <div
-    id="neighbors"
-    class="neighbor-grid">
-  </div>
-
-  <details>
-
-    <summary>
-      Como as setas são calculadas
-    </summary>
-
-    <p class="note">
-
-      Cada seta compara o valor numérico
-      completo do vizinho atual com o
-      vizinho do giro anterior.
-
-      ↑ aumentou, ↓ diminuiu, = repetiu.
-
-      Os gráficos utilizam os terminais
-      de 0 a 9.
-
-    </p>
-
-  </details>
+  <div id="timeline"></div>
 
 </section>
 
@@ -2400,38 +2207,39 @@ summary{
 
 `;
 
-  if(
-    typeof module==='object' &&
-    module.exports
-  ){
+if(
+  typeof module==='object'&&
+  module.exports
+){
 
-    module.exports={
-      WHEEL,
-      parse,
-      neighbors,
-      terminalData,
-      circularStep,
-      detectBlock,
-      analyzeGeometry,
-      directionRuns,
-      neighborTimeline
-    };
+  module.exports={
+    WHEEL,
+    neighbors,
+    terminalData,
+    circularStep,
+    detectBlock,
+    analyzeHistory,
+    bestHouse,
+    numbersForTerminal,
+    terminalNumbers,
+    neighborTimeline
+  };
+}
+
+if(typeof document!=='undefined'){
+
+  if(document.body){
+
+    install();
+
+  }else{
+
+    document.addEventListener(
+      'DOMContentLoaded',
+      install,
+      {once:true}
+    );
   }
-
-  if(typeof document!=='undefined'){
-
-    if(document.body){
-
-      install();
-
-    }else{
-
-      document.addEventListener(
-        'DOMContentLoaded',
-        install,
-        {once:true}
-      );
-    }
-  }
+}
 
 })();
