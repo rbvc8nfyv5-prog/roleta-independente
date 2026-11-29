@@ -1,10 +1,13 @@
 (()=>{
 'use strict';
 
-/* VITÓRIA RADAR V11
-   INVERSÃO FÍSICA DOS VIZINHOS
-   ANÁLISES INTERNAS OCULTAS
-*/
+/* =========================================
+ VITÓRIA RADAR V12
+ GEOMETRIA PREDITIVA EXPERIMENTAL
+ CONTINUIDADE / RETORNO / ALTERNÂNCIA
+ INVERSÃO FÍSICA DOS VIZINHOS
+ ANÁLISES ESTATÍSTICAS OCULTAS
+========================================= */
 
 const KEY='vitoria-radar-v1';
 
@@ -32,11 +35,9 @@ const META=90;
 const MIN_TESTS=20;
 
 const SAMPLE=[
-11,6,26,15,11,4,19,0,5,23,15,16,
-13,31,12,4,24,2,11,29,12,17,24,24,
-12,7,30,15,8,10,28,22,20,25,28,30,
-17,31,14,29,1,25,7,2,30,6,1,3,
-6,32,0,7,12,15,4,32,6,36,27,3
+35,5,17,25,32,19,33,34,
+33,27,14,17,23,8,29,28,
+15,31,34,32,16,1,24,30
 ];
 
 const valid=n=>
@@ -45,6 +46,8 @@ Number.isInteger(n)&&n>=0&&n<=36;
 const unique=a=>[...new Set(a)];
 
 const percent=(g,t)=>t?100*g/t:0;
+
+const mod10=n=>((n%10)+10)%10;
 
 const opposite=d=>
 d==='clockwise'
@@ -102,8 +105,6 @@ return NUMBERS.filter(n=>n%10===t);
 
 }
 
-/* INVERSÃO REAL DO VIZINHO */
-
 function physicalStep(direction,inverted){
 
 const step=direction==='clockwise'?1:-1;
@@ -125,8 +126,6 @@ physicalStep(direction,inverted)*distance
 );
 
 }
-
-/* OITO SALTOS FÍSICOS */
 
 function buildJump(n,distance,inverted=false){
 
@@ -163,7 +162,7 @@ count:coverage.length
 
 }
 
-/* ANÁLISE INTERNA DOS OITO SALTOS */
+/* MOTOR DOS OITO SALTOS — OCULTO */
 
 function analyzeJumps(
 history,
@@ -249,8 +248,6 @@ pending:h.length
 
 }
 
-/* RANKING OCULTO */
-
 function rankJumps(analysis){
 
 return [...analysis].sort((a,b)=>
@@ -262,8 +259,6 @@ a.distance-b.distance
 );
 
 }
-
-/* FREQUÊNCIA DOS TERMINAIS */
 
 function frequency(history,windowSize){
 
@@ -281,7 +276,7 @@ n=>n%10===terminal
 
 }
 
-/* MOTOR ORIGINAL */
+/* MOTOR ORIGINAL — OCULTO */
 
 function originalSelection(
 history,
@@ -345,7 +340,7 @@ return selected;
 
 }
 
-/* MOTOR DE PONTUAÇÃO */
+/* MOTOR DE PONTUAÇÃO — OCULTO */
 
 function scoreTerminals(
 history,
@@ -427,7 +422,7 @@ a.terminal-b.terminal
 
 }
 
-/* MOTOR DE TRANSIÇÃO */
+/* MOTOR DE TRANSIÇÃO — OCULTO */
 
 function transitionSelection(
 history,
@@ -450,7 +445,6 @@ for(let i=0;i<h.length-1;i++){
 
 const current=h[i];
 const next=h[i+1]%10;
-
 const weight=1+i/h.length;
 
 if(current===last){
@@ -465,11 +459,9 @@ scores[next].score+=weight;
 
 }
 
-const original=originalSelection(
+originalSelection(
 h,windowSize,inverted
-);
-
-original.forEach((t,i)=>{
+).forEach((t,i)=>{
 
 scores[t].score+=(6-i)*.1;
 
@@ -484,7 +476,7 @@ a.terminal-b.terminal
 
 }
 
-/* MOTOR DE RECÊNCIA */
+/* MOTOR DE RECÊNCIA — OCULTO */
 
 function recentSelection(history,windowSize){
 
@@ -512,7 +504,7 @@ a.terminal-b.terminal
 
 }
 
-/* MOTOR DIRECIONAL DA GEOMETRIA */
+/* MOTOR DIRECIONAL — OCULTO */
 
 function directionalSelection(
 history,
@@ -579,11 +571,9 @@ scores[neighbor%10].score+=a.accuracy;
 
 }
 
-const original=originalSelection(
+originalSelection(
 h,windowSize,inverted
-);
-
-original.forEach((t,i)=>{
+).forEach((t,i)=>{
 
 scores[t].score+=(6-i)*.1;
 
@@ -597,8 +587,6 @@ a.terminal-b.terminal
 ).slice(0,6).map(a=>a.terminal);
 
 }
-
-/* REFERÊNCIAS INTERNAS */
 
 const MODES=[
 'ORIGINAL',
@@ -662,7 +650,7 @@ history,windowSize,mode,inverted
 
 }
 
-/* VALIDAÇÃO CRONOLÓGICA */
+/* VALIDAÇÃO ESTATÍSTICA CRONOLÓGICA */
 
 function evaluateReference(
 history,
@@ -738,7 +726,7 @@ timeline
 
 }
 
-/* BUSCA DA MELHOR REFERÊNCIA */
+/* BUSCA DE REFERÊNCIA */
 
 function findBestReference(
 history,
@@ -808,8 +796,6 @@ total:0
 
 }
 
-/* ESCOLHA ANTES DA VALIDAÇÃO */
-
 const best=candidates[0];
 
 const validation=evaluateReference(
@@ -855,7 +841,6 @@ reason:validation.total<MIN_TESTS
 :'Referência histórica aprovada',
 
 terminals,
-
 numbers,
 
 accuracy:validation.accuracy,
@@ -883,7 +868,7 @@ expectedAccuracy:numbers.length/37*100
 }
 
 /* =====================================
-   GEOMETRIA COM INVERSÃO FÍSICA
+ GEOMETRIA FÍSICA DOS TERMINAIS
 ===================================== */
 
 function terminalData(
@@ -895,25 +880,17 @@ inverted
 
 return history.map((number,index)=>{
 
-/* SENTIDO ORIGINAL DO GIRO */
-
 const direction=index%2===0
 ?firstDirection
 :opposite(firstDirection);
-
-/* SENTIDO FÍSICO DO VIZINHO */
 
 const physicalDirection=inverted
 ?opposite(direction)
 :direction;
 
-/* CLASSIFICAÇÃO DOS GRÁFICOS */
-
 const side=physicalDirection===leftDirection
 ?'left'
 :'right';
-
-/* INVERSÃO APLICADA AO NÚMERO */
 
 const neighbor=physicalNeighbor(
 number,
@@ -937,7 +914,607 @@ stroke:side==='left'?LEFT:RIGHT
 
 }
 
-/* INSTALAÇÃO */
+/* =====================================
+ NOVO MOTOR GEOMÉTRICO V12
+===================================== */
+
+function geometryProjection(values){
+
+const v=values.slice();
+
+if(v.length<3)return null;
+
+const n=v.length;
+
+const last=v[n-1];
+const prev=v[n-2];
+const third=v[n-3];
+
+const d1=last-prev;
+const d2=prev-third;
+
+const scores=TERMINALS.map(t=>({
+
+terminal:t,
+
+score:0,
+
+reasons:[]
+
+}));
+
+function add(t,weight,reason){
+
+if(!Number.isInteger(t))return;
+
+if(t<0||t>9)return;
+
+scores[t].score+=weight;
+
+scores[t].reasons.push(reason);
+
+}
+
+let main=null;
+let type='Referência histórica';
+
+/* 1 — CONTINUIDADE CONSTANTE
+
+ 9 → 6 → 3 = 0
+ 2 → 4 → 6 = 8
+
+*/
+
+if(d1!==0&&d1===d2){
+
+const next=last+d1;
+
+if(next>=0&&next<=9){
+
+main=next;
+
+type='Continuidade constante';
+
+add(next,100,type);
+
+}else{
+
+main=last-d1;
+
+type='Retorno no limite';
+
+add(main,100,type);
+
+}
+
+add(prev,45,'Retorno imediato');
+
+add(third,35,'Retorno ampliado');
+
+}
+
+/* 2 — RETORNO SIMÉTRICO
+
+ 9 → 6 → 3 → 6 = 9
+
+*/
+
+else if(
+
+d1!==0&&
+
+d1===-d2
+
+){
+
+const next=last+d1;
+
+if(next>=0&&next<=9){
+
+main=next;
+
+type='Retorno simétrico';
+
+add(next,100,type);
+
+}else{
+
+main=last-d1;
+
+type='Retorno no limite';
+
+add(main,100,type);
+
+}
+
+add(prev,45,'Retorno ao fundo');
+
+add(last-2*d1,35,'Extensão do retorno');
+
+}
+
+/* 3 — ALTERNÂNCIA
+
+ 0 → 3 → 1 = 4
+
+*/
+
+else if(
+
+d1!==0&&
+
+d2!==0&&
+
+Math.sign(d1)!==Math.sign(d2)
+
+){
+
+const next=last+d2;
+
+main=mod10(next);
+
+type='Alternância de movimentos';
+
+add(main,100,type);
+
+add(prev,45,'Retorno imediato');
+
+add(
+mod10(last+d1),
+35,
+'Continuidade alternativa'
+);
+
+}
+
+/* 4 — REPETIÇÃO DE TERMINAL */
+
+else if(d1===0){
+
+main=last;
+
+type='Repetição de nível';
+
+add(last,100,type);
+
+add(
+mod10(last+d2),
+45,
+'Continuidade anterior'
+);
+
+add(
+mod10(last-d2),
+35,
+'Retorno anterior'
+);
+
+}
+
+/* 5 — MOVIMENTO SIMPLES */
+
+else{
+
+main=mod10(last+d1);
+
+type='Continuidade simples';
+
+add(main,100,type);
+
+add(
+mod10(last-d1),
+45,
+'Retorno'
+);
+
+add(
+mod10(last+d2),
+35,
+'Movimento anterior'
+);
+
+}
+
+/* 6 — REPETIÇÕES HISTÓRICAS
+
+ Procura sequências iguais já encerradas.
+ Não utiliza resultados posteriores
+ ao momento da indicação.
+
+*/
+
+const matches=[];
+
+for(let size=2;size<=5;size++){
+
+if(n<=size)continue;
+
+const pattern=v.slice(-size);
+
+for(let i=0;i+size<n;i++){
+
+const block=v.slice(i,i+size);
+
+const same=block.every(
+(t,j)=>t===pattern[j]
+);
+
+if(!same)continue;
+
+const next=v[i+size];
+
+const weight=size*3;
+
+add(
+next,
+weight,
+'Bloco histórico de '+size
+);
+
+matches.push({
+size,
+index:i,
+pattern:[...pattern],
+next
+});
+
+}
+
+}
+
+/* 7 — MESMA GEOMETRIA
+       EM OUTRO NÍVEL */
+
+const deltas=[];
+
+for(let i=1;i<n;i++){
+
+deltas.push(v[i]-v[i-1]);
+
+}
+
+for(let size=2;size<=4;size++){
+
+if(deltas.length<=size)continue;
+
+const pattern=deltas.slice(-size);
+
+for(let i=0;i+size<deltas.length;i++){
+
+const block=deltas.slice(i,i+size);
+
+if(!block.every(
+(d,j)=>d===pattern[j]
+))continue;
+
+const next=last+deltas[i+size];
+
+add(
+next,
+size*2,
+'Geometria histórica semelhante'
+);
+
+}
+
+}
+
+/* 8 — TRANSIÇÕES DO TERMINAL ATUAL */
+
+for(let i=0;i<n-1;i++){
+
+if(v[i]===last){
+
+add(
+v[i+1],
+3,
+'Transição histórica'
+);
+
+}
+
+}
+
+/* 9 — FREQUÊNCIA RECENTE
+       CRITÉRIO DE DESEMPATE */
+
+v.slice(-10).forEach((t,i)=>{
+
+add(
+t,
+.1+i*.02,
+'Frequência recente'
+);
+
+});
+
+/* Mantém a regra geométrica principal.
+   Histórico auxilia na escolha dos apoios. */
+
+const ranking=scores.sort((a,b)=>
+
+b.score-a.score||
+
+a.terminal-b.terminal
+
+);
+
+const supports=ranking.filter(
+
+a=>a.terminal!==main
+
+).slice(0,2).map(a=>a.terminal);
+
+const targets=unique([
+main,...supports
+]);
+
+return {
+
+main,
+
+supports,
+
+targets,
+
+type,
+
+sequence:v.slice(-4),
+
+last,
+
+lastDelta:d1,
+
+previousDelta:d2,
+
+ranking,
+
+matches,
+
+numbers:NUMBERS.filter(
+n=>targets.includes(n%10)
+)
+
+};
+
+}
+
+/* =====================================
+ CONFLUÊNCIA GEOMÉTRICA
+===================================== */
+
+function geometryAnalysis(
+points,
+nextSide
+){
+
+const left=points.filter(
+p=>p.side==='left'
+);
+
+const right=points.filter(
+p=>p.side==='right'
+);
+
+const leftProjection=geometryProjection(
+left.map(p=>p.terminal)
+);
+
+const rightProjection=geometryProjection(
+right.map(p=>p.terminal)
+);
+
+const unifiedPattern=geometryProjection(
+points.map(p=>p.terminal)
+);
+
+/* A unificada prioriza o lado
+   correspondente ao próximo giro. */
+
+const active=nextSide==='left'
+?leftProjection
+:rightProjection;
+
+const inactive=nextSide==='left'
+?rightProjection
+:leftProjection;
+
+let unified=null;
+
+if(active){
+
+unified={
+
+...active,
+
+side:nextSide,
+
+unifiedPattern,
+
+type:'Próximo lado: '+(
+nextSide==='left'
+?'esquerdo'
+:'direito'
+)
+
+};
+
+}
+
+const common=leftProjection&&rightProjection
+
+?leftProjection.targets.filter(
+t=>rightProjection.targets.includes(t)
+)
+
+:[];
+
+const six=unique([
+
+...(active?[active.main]:[]),
+
+...(inactive?[inactive.main]:[]),
+
+...common,
+
+...(active?active.supports:[]),
+
+...(inactive?inactive.supports:[])
+
+]).slice(0,6);
+
+return {
+
+left:leftProjection,
+
+right:rightProjection,
+
+unified,
+
+unifiedPattern,
+
+common,
+
+six,
+
+nextSide
+
+};
+
+}
+
+/* =====================================
+ VALIDAÇÃO GEOMÉTRICA OCULTA
+
+ Reconstrói as indicações em ordem
+ cronológica, sem olhar o futuro.
+
+===================================== */
+
+function evaluateGeometry(points,windowSize){
+
+const records=[];
+
+for(let i=0;i<points.length;i++){
+
+const current=points[i];
+
+const previous=points.slice(
+Math.max(0,i-windowSize),
+i
+);
+
+const sameSide=previous.filter(
+p=>p.side===current.side
+);
+
+const projection=geometryProjection(
+sameSide.map(p=>p.terminal)
+);
+
+if(!projection)continue;
+
+const exact=
+current.terminal===projection.main;
+
+const support=
+projection.supports.includes(
+current.terminal
+);
+
+records.push({
+
+index:current.index,
+
+number:current.number,
+
+neighbor:current.neighbor,
+
+terminal:current.terminal,
+
+side:current.side,
+
+main:projection.main,
+
+supports:[...projection.supports],
+
+type:projection.type,
+
+exact,
+
+support,
+
+hit:exact||support,
+
+status:exact
+?'GREEN'
+:support
+?'APOIO'
+:'LOSS'
+
+});
+
+}
+
+function summarize(rows){
+
+const total=rows.length;
+
+const exact=rows.filter(
+r=>r.exact
+).length;
+
+const support=rows.filter(
+r=>r.support
+).length;
+
+const loss=total-exact-support;
+
+return {
+
+total,
+
+exact,
+
+support,
+
+loss,
+
+exactAccuracy:percent(exact,total),
+
+coverageAccuracy:percent(
+exact+support,total
+),
+
+last:rows.length
+?rows[rows.length-1]
+:null
+
+};
+
+}
+
+return {
+
+records,
+
+left:summarize(
+records.filter(r=>r.side==='left')
+),
+
+right:summarize(
+records.filter(r=>r.side==='right')
+),
+
+unified:summarize(records)
+
+};
+
+}
+
+/* =====================================
+ INSTALAÇÃO
+===================================== */
 
 function install(){
 
@@ -967,7 +1544,7 @@ seed:[],
 
 manual:[],
 
-graphWindow:14,
+graphWindow:20,
 
 analysisWindow:200,
 
@@ -999,7 +1576,7 @@ seed:saved.seed.filter(valid),
 manual:saved.manual.filter(valid),
 
 graphWindow:WINDOWS.includes(saved.graphWindow)
-?saved.graphWindow:14,
+?saved.graphWindow:20,
 
 analysisWindow:WINDOWS.includes(saved.analysisWindow)
 ?saved.analysisWindow:200,
@@ -1027,6 +1604,15 @@ const status=text=>
 $('status').textContent=text;
 
 let hiddenAnalysis=null;
+
+let statisticalCache={
+key:null,
+reference:null,
+jumps:null,
+ranking:null,
+original:null,
+originalPerformance:null
+};
 
 function commit(){
 
@@ -1077,7 +1663,7 @@ status('Texto selecionado para copiar.');
 
 }
 
-/* INDICAÇÃO VISÍVEL */
+/* INDICAÇÃO ESTATÍSTICA ORIGINAL */
 
 function renderSelection(reference,h){
 
@@ -1088,7 +1674,7 @@ $('selection').innerHTML=`
 <div class="waiting">
 
 <strong>
-AGUARDANDO REFERÊNCIA FORTE
+AGUARDANDO REFERÊNCIA ESTATÍSTICA
 </strong>
 
 <small>${reference.reason}</small>
@@ -1170,6 +1756,166 @@ copyText(reference.numbers.join(' '));
 
 }
 
+/* =====================================
+ NOVA INDICAÇÃO EM CADA GEOMETRIA
+===================================== */
+
+function renderProjection(
+target,
+projection,
+stroke,
+previous
+){
+
+if(!projection){
+
+$(target).innerHTML=`
+
+<div class="empty">
+Aguardando formação geométrica.
+</div>
+
+`;
+
+return;
+
+}
+
+let previousHTML='';
+
+if(previous){
+
+const statusColor=previous.exact
+
+?'#49dc92'
+
+:previous.support
+
+?'#ffc45e'
+
+:'#ff7085';
+
+previousHTML=`
+
+<div class="previous">
+
+<small>Última avaliação retrospectiva</small>
+
+<span style="color:${statusColor}">
+
+${previous.status}
+
+· saiu ${previous.terminal}
+
+</span>
+
+</div>
+
+`;
+
+}
+
+$(target).innerHTML=`
+
+<div class="projection">
+
+<div class="projection-type">
+
+${projection.type}
+
+</div>
+
+<div class="pattern">
+
+${projection.sequence.join(' → ')}
+
+→ ?
+
+</div>
+
+<div class="projection-row">
+
+<div class="principal">
+
+<small>PRINCIPAL</small>
+
+<strong style="color:${stroke}">
+
+${projection.main}
+
+</strong>
+
+</div>
+
+<div class="supports">
+
+<small>APOIO</small>
+
+<strong>
+
+${projection.supports.join(' · ')}
+
+</strong>
+
+</div>
+
+</div>
+
+${previousHTML}
+
+</div>
+
+`;
+
+}
+
+/* CONFLUÊNCIA COMPACTA */
+
+function renderConfluence(analysis){
+
+const common=analysis.common;
+
+const nextColor=analysis.nextSide==='left'
+?LEFT:RIGHT;
+
+$('confluence').innerHTML=`
+
+<div class="confluence-row">
+
+<div>
+
+<small>Próximo quadro</small>
+
+<strong style="color:${nextColor}">
+
+${analysis.nextSide==='left'
+?'ESQUERDA'
+:'DIREITA'}
+
+</strong>
+
+</div>
+
+<div>
+
+<small>Confluência</small>
+
+<strong>
+
+${common.length
+?common.join(' · ')
+:'Sem coincidência'}
+
+</strong>
+
+</div>
+
+</div>
+
+`;
+
+}
+
 /* LINHA DO TEMPO ORIGINAL */
 
 function renderTimeline(points){
@@ -1199,9 +1945,16 @@ ${i===0?'Atual':i}
 
 }
 
-/* GEOMETRIAS */
+/* =====================================
+ GEOMETRIAS COM PROJEÇÃO TRACEJADA
+===================================== */
 
-function renderGraph(target,points,mode){
+function renderGraph(
+target,
+points,
+mode,
+projection
+){
 
 if(!points.length){
 
@@ -1217,9 +1970,12 @@ const unified=mode==='unified';
 
 const standardWidth=unified?700:350;
 
+const slots=points.length+
+(projection?1:0);
+
 const width=Math.max(
 standardWidth,
-points.length*28+55
+slots*28+55
 );
 
 const height=unified?335:295;
@@ -1232,13 +1988,13 @@ const padLeft=25;
 
 const padRight=20;
 
-const x=i=>points.length===1
+const x=i=>slots===1
 
 ?width/2
 
 :padLeft+
 i*(width-padLeft-padRight)/
-(points.length-1);
+(slots-1);
 
 const y=t=>bottom-t*(bottom-top)/9;
 
@@ -1349,6 +2105,99 @@ fill="#eeeafa"
 
 `).join('');
 
+/* PROJEÇÃO VISUAL DO PRÓXIMO PONTO */
+
+let projected='';
+
+if(projection){
+
+const p=points[points.length-1];
+
+const nextX=x(points.length);
+
+const nextY=y(projection.main);
+
+const stroke=unified
+
+?projection.side==='left'
+?LEFT:RIGHT
+
+:mode==='left'?LEFT:RIGHT;
+
+projected=`
+
+<line
+
+x1="${x(points.length-1)}"
+
+y1="${y(p.terminal)}"
+
+x2="${nextX}"
+
+y2="${nextY}"
+
+stroke="${stroke}"
+
+stroke-width="2.5"
+
+stroke-dasharray="5 5"
+
+opacity=".9"
+
+/>
+
+<circle
+
+cx="${nextX}"
+
+cy="${nextY}"
+
+r="6"
+
+fill="none"
+
+stroke="${stroke}"
+
+stroke-width="2"
+
+stroke-dasharray="3 2"
+
+/>
+
+<text
+
+x="${nextX}"
+
+y="${nextY-12}"
+
+text-anchor="middle"
+
+font-size="17"
+
+font-weight="900"
+
+fill="${stroke}"
+
+>${projection.main}?</text>
+
+<text
+
+x="${nextX}"
+
+y="${bottom+25}"
+
+text-anchor="middle"
+
+font-size="12"
+
+fill="${stroke}"
+
+>?</text>
+
+`;
+
+}
+
 $(target).innerHTML=`
 
 <div class="scroll">
@@ -1382,6 +2231,8 @@ stroke-linejoin="round"
 />
 
 ${marks}
+
+${projected}
 
 </svg>
 
@@ -1425,7 +2276,9 @@ points.length+' giros';
 
 }
 
-/* ATUALIZAÇÃO COMPLETA */
+/* =====================================
+ ATUALIZAÇÃO GERAL
+===================================== */
 
 function render(){
 
@@ -1455,7 +2308,59 @@ const rightPoints=points.filter(
 p=>p.side==='right'
 );
 
-/* ANÁLISES INTERNAS OCULTAS */
+/* PRÓXIMO SENTIDO FÍSICO */
+
+const nextDirection=h.length%2===0
+
+?state.firstDirection
+
+:opposite(state.firstDirection);
+
+const nextPhysicalDirection=state.inverted
+
+?opposite(nextDirection)
+
+:nextDirection;
+
+const nextSide=
+
+nextPhysicalDirection===state.leftDirection
+
+?'left'
+
+:'right';
+
+/* ANÁLISE GEOMÉTRICA V12 */
+
+const geometry=geometryAnalysis(
+points,nextSide
+);
+
+const geometryPerformance=evaluateGeometry(
+
+allPoints,
+
+state.graphWindow
+
+);
+
+/* MOTORES ESTATÍSTICOS OCULTOS */
+
+const cacheKey=JSON.stringify([
+
+h.slice(-state.analysisWindow),
+
+h.length,
+
+state.analysisWindow,
+
+state.inverted,
+
+state.firstDirection
+
+]);
+
+if(statisticalCache.key!==cacheKey){
 
 const jumps=analyzeJumps(
 h,
@@ -1501,7 +2406,9 @@ state.firstDirection,
 
 );
 
-hiddenAnalysis={
+statisticalCache={
+
+key:cacheKey,
 
 jumps,
 
@@ -1511,13 +2418,27 @@ original,
 
 originalPerformance,
 
-reference,
-
-geometry:allPoints
+reference
 
 };
 
-/* INTERFACE VISÍVEL */
+}
+
+const reference=statisticalCache.reference;
+
+hiddenAnalysis={
+
+...statisticalCache,
+
+geometry:allPoints,
+
+geometryProjection:geometry,
+
+geometryPerformance
+
+};
+
+/* INTERFACE */
 
 $('total').textContent=h.length;
 
@@ -1563,8 +2484,6 @@ $('unified-right').textContent=
 
 '● '+directionName(opposite(state.leftDirection));
 
-/* INDICADOR DA INVERSÃO REAL */
-
 $('invert').textContent=state.inverted
 
 ?'↔ Vizinho físico: INVERTIDO'
@@ -1576,29 +2495,15 @@ $('invert').classList.toggle(
 state.inverted
 );
 
-const nextDirection=h.length%2===0
-
-?state.firstDirection
-
-:opposite(state.firstDirection);
-
-const nextPhysicalDirection=state.inverted
-
-?opposite(nextDirection)
-
-:nextDirection;
-
 $('next-direction').textContent=
 
 directionName(nextPhysicalDirection);
 
 $('next-direction').style.color=
 
-nextPhysicalDirection===state.leftDirection
+nextSide==='left'?LEFT:RIGHT;
 
-?LEFT:RIGHT;
-
-/* CONFERÊNCIA DO ÚLTIMO VIZINHO */
+/* CONFERÊNCIA DO VIZINHO */
 
 const lastPoint=allPoints[allPoints.length-1];
 
@@ -1638,26 +2543,84 @@ renderSelection(reference,h);
 renderTimeline(points);
 
 renderGraph(
+
 'graph-left',
+
 leftPoints,
-'left'
+
+'left',
+
+geometry.left
+
 );
 
 renderGraph(
+
 'graph-right',
+
 rightPoints,
-'right'
+
+'right',
+
+geometry.right
+
 );
 
 renderGraph(
+
 'graph-unified',
+
 points,
-'unified'
+
+'unified',
+
+geometry.unified
+
 );
 
 renderLatest('left',leftPoints);
 
 renderLatest('right',rightPoints);
+
+/* INDICAÇÕES GEOMÉTRICAS */
+
+renderProjection(
+
+'projection-left',
+
+geometry.left,
+
+LEFT,
+
+geometryPerformance.left.last
+
+);
+
+renderProjection(
+
+'projection-right',
+
+geometry.right,
+
+RIGHT,
+
+geometryPerformance.right.last
+
+);
+
+renderProjection(
+
+'projection-unified',
+
+geometry.unified,
+
+nextSide==='left'?LEFT:RIGHT,
+
+geometryPerformance.unified.last
+
+);
+
+renderConfluence(geometry);
 
 }
 
@@ -1683,7 +2646,7 @@ $('keys').appendChild(b);
 
 }
 
-/* IMPORTAR */
+/* IMPORTAÇÃO */
 
 $('import').onclick=()=>{
 
@@ -1723,9 +2686,11 @@ state.seed=[...SAMPLE];
 
 state.manual=[];
 
+state.graphWindow=20;
+
 state.firstDirection='clockwise';
 
-state.leftDirection='counterclockwise';
+state.leftDirection='clockwise';
 
 state.inverted=false;
 
@@ -1763,7 +2728,7 @@ copyText(text);
 
 };
 
-/* JANELAS INDEPENDENTES */
+/* JANELAS */
 
 $('graph-window').onchange=e=>{
 
@@ -1793,7 +2758,7 @@ commit();
 
 };
 
-/* SENTIDO INICIAL */
+/* SENTIDOS */
 
 $('first-direction').onchange=e=>{
 
@@ -1802,8 +2767,6 @@ state.firstDirection=e.target.value;
 commit();
 
 };
-
-/* CLASSIFICAÇÃO DOS LADOS */
 
 $('left-direction').onchange=e=>{
 
@@ -1823,11 +2786,7 @@ commit();
 
 };
 
-/* =====================================
-   BOTÃO CORRIGIDO
-   INVERTE O VIZINHO FÍSICO
-   NÃO APENAS A COR
-===================================== */
+/* INVERSÃO FÍSICA REAL */
 
 $('invert').onclick=()=>{
 
@@ -1853,7 +2812,9 @@ render();
 
 }
 
-/* OPÇÕES */
+/* =====================================
+ INTERFACE V12
+===================================== */
 
 const OPTIONS=WINDOWS.map(n=>`
 
@@ -1874,8 +2835,6 @@ const DIRECTIONS=`
 </option>
 
 `;
-
-/* INTERFACE */
 
 const VIEW=`
 
@@ -2071,7 +3030,7 @@ margin-top:12px;
 
 .waiting{
 text-align:center;
-padding:22px 8px;
+padding:15px 8px;
 border:1px solid #66513b;
 background:#292136;
 border-radius:9px;
@@ -2079,7 +3038,7 @@ border-radius:9px;
 
 .waiting strong{
 display:block;
-font-size:15px;
+font-size:12px;
 color:#ffc45e;
 }
 
@@ -2267,6 +3226,7 @@ background:#20192f;
 border:1px solid #443758;
 border-radius:10px;
 padding:8px 4px;
+margin-top:8px;
 }
 
 .legend{
@@ -2314,6 +3274,96 @@ color:#a49bb9;
 font-size:11px;
 }
 
+/* PROJEÇÕES V12 */
+
+.projection{
+border-top:1px solid #443758;
+padding:10px 3px;
+margin-top:6px;
+text-align:center;
+}
+
+.projection-type{
+font-size:11px;
+font-weight:800;
+color:#d8c9f5;
+min-height:30px;
+display:flex;
+align-items:center;
+justify-content:center;
+}
+
+.pattern{
+font-size:11px;
+color:#b7aacd;
+margin:4px 0 8px;
+}
+
+.projection-row{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:5px;
+}
+
+.principal,.supports{
+background:#171224;
+border:1px solid #443758;
+border-radius:8px;
+padding:8px 2px;
+}
+
+.principal small,.supports small{
+display:block;
+font-size:9px;
+}
+
+.principal strong{
+display:block;
+font-size:36px;
+font-weight:900;
+}
+
+.supports strong{
+display:block;
+font-size:23px;
+font-weight:800;
+padding-top:9px;
+}
+
+.previous{
+display:flex;
+flex-direction:column;
+gap:3px;
+padding:8px 0 0;
+font-size:11px;
+font-weight:700;
+}
+
+.confluence-row{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:6px;
+margin:8px 0;
+}
+
+.confluence-row>div{
+text-align:center;
+background:#20192f;
+border:1px solid #443758;
+border-radius:8px;
+padding:9px 4px;
+}
+
+.confluence-row small{
+display:block;
+}
+
+.confluence-row strong{
+display:block;
+font-size:15px;
+margin-top:5px;
+}
+
 @media(max-width:600px){
 
 main{padding:7px}
@@ -2330,6 +3380,12 @@ main{padding:7px}
 
 .sequence{font-size:10px}
 
+.principal strong{font-size:30px}
+
+.supports strong{font-size:19px}
+
+.pattern{font-size:10px}
+
 }
 
 </style>
@@ -2341,11 +3397,11 @@ main{padding:7px}
 <div>
 
 <h1>
-Vitória <span>Radar V11</span>
+Vitória <span>Radar V12</span>
 </h1>
 
 <small>
-Inversão física dos vizinhos
+Projeção geométrica automática
 </small>
 
 </div>
@@ -2441,7 +3497,7 @@ Copiar histórico
 
 <div class="head">
 
-<h2>Indicação dos seis terminais</h2>
+<h2>Referência dos seis terminais</h2>
 
 <select id="analysis-window">
 ${OPTIONS}
@@ -2499,6 +3555,8 @@ ${DIRECTIONS}
 
 <div id="physical-check"></div>
 
+<div id="confluence"></div>
+
 <div class="charts">
 
 <div class="chart-card">
@@ -2528,6 +3586,8 @@ ${DIRECTIONS}
 <small id="number-left"></small>
 
 </div>
+
+<div id="projection-left"></div>
 
 </div>
 
@@ -2559,6 +3619,8 @@ ${DIRECTIONS}
 
 </div>
 
+<div id="projection-right"></div>
+
 </div>
 
 </div>
@@ -2577,6 +3639,8 @@ ${DIRECTIONS}
 
 <div id="graph-unified"></div>
 
+<div id="projection-unified"></div>
+
 </div>
 
 <p class="note">
@@ -2588,6 +3652,11 @@ Segunda linha inferior: sorteados.
 Amarelo = esquerdo.
 
 Azul = direito.
+
+Linha tracejada = projeção experimental.
+
+As projeções não representam probabilidades
+validadas de acerto futuro.
 
 </p>
 
