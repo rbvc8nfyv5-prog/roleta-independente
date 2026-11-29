@@ -1,19 +1,26 @@
 
-/* VITÓRIA RADAR V7
-   GEOMETRIA DOS VIZINHOS FÍSICOS
+/* =========================================
+   VITÓRIA RADAR V8
+   GEOMETRIA + ANÁLISE DE 5 SALTOS
 
-   - Esquerdo amarelo
-   - Direito azul
-   - Separação alternada dos giros
-   - Terminais dos vizinhos físicos
-   - Geometria unificada em linha única
-   - Inversão simultânea
-   - Histórico e teclado
-   - Salvamento automático
-*/
+   - Geometria esquerda
+   - Geometria direita
+   - Geometria unificada
+   - Inversão de sentidos
+   - Análise do 1º ao 5º vizinho
+   - Dois terminais por salto
+   - Todos os números dos terminais
+   - Um vizinho físico de cada lado
+   - GREEN / LOSS
+   - Assertividade individual
+   - Histórico automático
+   - Sem antecipação de resultados
+========================================= */
 
 (()=>{
 'use strict';
+
+const KEY='vitoria-radar-v1';
 
 const WHEEL=[
   0,32,15,19,4,21,2,25,17,34,
@@ -26,10 +33,14 @@ const POS=new Map(
   WHEEL.map((n,i)=>[n,i])
 );
 
-const KEY='vitoria-radar-v1';
+const NUMBERS=Array.from(
+  {length:37},(_,i)=>i
+);
 
 const LEFT='#ffc45e';
 const RIGHT='#60bdf0';
+const GREEN='#35ce83';
+const LOSS='#ef5266';
 
 const WINDOWS=[
   6,8,10,14,20,30,40,50
@@ -41,12 +52,21 @@ const RED=new Set([
 ]);
 
 const SAMPLE=[
-  20,7,33,14,23,8,31,5
+  33,22,14,7,20,31,
+  16,8,23,5,29,13,
+  24,10,6,17,35,19
 ];
 
 const valid=n=>
   Number.isInteger(n)&&
   n>=0&&n<=36;
+
+const color=n=>
+  n===0?'zero':
+  RED.has(n)?'red':'black';
+
+const ball=n=>
+  `<span class="ball ${color(n)}">${n}</span>`;
 
 const validDirection=d=>
   d==='clockwise'||
@@ -62,16 +82,9 @@ const directionName=d=>
   ?'Horário'
   :'Anti-horário';
 
-const color=n=>
-  n===0?'zero':
-  RED.has(n)?'red':'black';
-
-const ball=n=>
-  `<span class="ball ${color(n)}">${n}</span>`;
-
-/* ===================================
-   IMPORTAÇÃO DO HISTÓRICO
-=================================== */
+/* =========================================
+   IMPORTAÇÃO
+========================================= */
 
 function parse(text,newest){
 
@@ -88,7 +101,7 @@ function parse(text,newest){
   ){
 
     throw Error(
-      'Insira números inteiros de 0 a 36.'
+      'Insira números de 0 a 36.'
     );
   }
 
@@ -99,14 +112,11 @@ function parse(text,newest){
     :numbers;
 }
 
-/* ===================================
-   VIZINHOS FÍSICOS DA ROLETA
+/* =========================================
+   GEOMETRIA FÍSICA DA RODA
+========================================= */
 
-   Horário = próximo número.
-   Anti-horário = número anterior.
-=================================== */
-
-function getNeighbor(number,direction){
+function wheelNumber(number,step){
 
   const index=POS.get(number);
 
@@ -115,27 +125,286 @@ function getNeighbor(number,direction){
     throw Error('Número inválido.');
   }
 
-  const step=
-    direction==='clockwise'
-    ?1
-    :-1;
-
   return WHEEL[
-    (index+step+37)%37
+    ((index+step)%37+37)%37
   ];
 }
 
-/* ===================================
-   MOTOR GEOMÉTRICO
+function getNeighbor(number,direction){
+
+  return wheelNumber(
+    number,
+    direction==='clockwise'?1:-1
+  );
+}
+
+/* =========================================
+   TODOS OS NÚMEROS DE UM TERMINAL
+
+   Exemplo:
+   Terminal 3 = 3,13,23,33
+   Terminal 9 = 9,19,29
+========================================= */
+
+function terminalNumbers(terminal){
+
+  return NUMBERS.filter(
+    n=>n%10===terminal
+  );
+}
+
+/* =========================================
+   COBERTURA DE UM VIZINHO
+
+   Número central
+   Um vizinho esquerdo
+   Um vizinho direito
+========================================= */
+
+function coverOneNeighbor(number){
+
+  return [
+
+    wheelNumber(number,-1),
+
+    number,
+
+    wheelNumber(number,1)
+
+  ];
+}
+
+/* =========================================
+   COBERTURA COMPLETA DO TERMINAL
+
+   Todos os números do terminal,
+   cada um com um vizinho de cada lado.
+========================================= */
+
+function terminalCoverage(terminal){
+
+  const coverage=new Set();
+
+  terminalNumbers(terminal)
+    .forEach(number=>{
+
+      coverOneNeighbor(number)
+        .forEach(n=>coverage.add(n));
+
+    });
+
+  return [...coverage]
+    .sort((a,b)=>a-b);
+}
+
+/* =========================================
+   MOTOR DE SALTOS
+
+   Exemplo:
+   Base 33
+   Salto 5
+
+   Esquerdo = 23
+   Direito = 9
+
+   Terminais = 3 e 9
+
+   Cobertura:
+   Todos os números dos terminais
+   3 e 9 com um vizinho físico
+   de cada lado.
+========================================= */
+
+function buildJump(number,distance){
+
+  const left=wheelNumber(
+    number,-distance
+  );
+
+  const right=wheelNumber(
+    number,distance
+  );
+
+  const leftTerminal=left%10;
+
+  const rightTerminal=right%10;
+
+  const terminals=[
+    ...new Set([
+      leftTerminal,
+      rightTerminal
+    ])
+  ];
+
+  const coverage=new Set();
+
+  terminals.forEach(terminal=>{
+
+    terminalCoverage(terminal)
+      .forEach(n=>coverage.add(n));
+
+  });
+
+  return {
+
+    base:number,
+
+    distance,
+
+    left,
+
+    right,
+
+    leftTerminal,
+
+    rightTerminal,
+
+    terminals,
+
+    coverage:[...coverage]
+      .sort((a,b)=>a-b),
+
+    count:coverage.size
+
+  };
+}
+
+/* =========================================
+   TESTE HISTÓRICO
+
+   Cada resultado gera cinco coberturas.
+
+   O resultado seguinte confirma
+   GREEN ou LOSS.
+
+   O último resultado fica pendente.
+
+   Nenhum resultado futuro participa
+   da construção da cobertura.
+========================================= */
+
+function analyzeJumps(history){
+
+  const results=[];
+
+  for(let distance=1;distance<=5;distance++){
+
+    const timeline=[];
+
+    let greens=0;
+    let losses=0;
+    let totalCoverage=0;
+
+    for(let i=0;i<history.length-1;i++){
+
+      const base=history[i];
+
+      const result=history[i+1];
+
+      const projection=buildJump(
+        base,distance
+      );
+
+      const hit=
+        projection.coverage.includes(
+          result
+        );
+
+      if(hit){
+
+        greens++;
+
+      }else{
+
+        losses++;
+      }
+
+      totalCoverage+=projection.count;
+
+      timeline.push({
+
+        index:i+1,
+
+        base,
+
+        result,
+
+        distance,
+
+        left:projection.left,
+
+        right:projection.right,
+
+        terminals:projection.terminals,
+
+        coverage:projection.coverage,
+
+        count:projection.count,
+
+        hit,
+
+        status:hit?'GREEN':'LOSS'
+
+      });
+    }
+
+    const total=greens+losses;
+
+    const accuracy=total
+      ?greens/total*100
+      :0;
+
+    const averageCoverage=total
+      ?totalCoverage/total
+      :0;
+
+    const expectedAccuracy=
+      averageCoverage/37*100;
+
+    const pending=history.length
+      ?buildJump(
+        history[history.length-1],
+        distance
+      )
+      :null;
+
+    results.push({
+
+      distance,
+
+      greens,
+
+      losses,
+
+      total,
+
+      accuracy,
+
+      averageCoverage,
+
+      expectedAccuracy,
+
+      difference:
+        accuracy-expectedAccuracy,
+
+      timeline,
+
+      pending
+
+    });
+  }
+
+  return results;
+}
+
+/* =========================================
+   MOTOR GEOMÉTRICO ORIGINAL
 
    Cada giro pertence a um sentido.
 
-   Busca somente o vizinho físico
-   correspondente ao sentido.
-
-   O terminal utilizado é o terminal
-   do vizinho, não do número sorteado.
-=================================== */
+   O gráfico utiliza o terminal
+   do vizinho físico correspondente.
+========================================= */
 
 function terminalData(
   history,
@@ -156,8 +425,7 @@ function terminalData(
       :'right';
 
     const neighbor=getNeighbor(
-      number,
-      direction
+      number,direction
     );
 
     return {
@@ -178,13 +446,14 @@ function terminalData(
         side==='left'
         ?LEFT
         :RIGHT
+
     };
   });
 }
 
-/* ===================================
+/* =========================================
    INSTALAÇÃO
-=================================== */
+========================================= */
 
 function install(){
 
@@ -210,10 +479,6 @@ function install(){
   const $=id=>
     root.getElementById(id);
 
-  /* =================================
-     ESTADO
-  ================================= */
-
   let state={
 
     seed:[],
@@ -222,31 +487,24 @@ function install(){
 
     graphWindow:14,
 
-    firstDirection:
-      'clockwise',
+    firstDirection:'clockwise',
 
-    leftDirection:
-      'counterclockwise'
+    leftDirection:'counterclockwise'
+
   };
 
   const history=()=>
-    state.seed.concat(
-      state.manual
-    );
+    state.seed.concat(state.manual);
 
   const rightDirection=()=>
-    opposite(
-      state.leftDirection
-    );
+    opposite(state.leftDirection);
 
   const status=text=>{
 
     $('status').textContent=text;
   };
 
-  /* =================================
-     RECUPERAÇÃO AUTOMÁTICA
-  ================================= */
+  /* RECUPERAÇÃO */
 
   try{
 
@@ -289,6 +547,7 @@ function install(){
           )
           ?saved.leftDirection
           :'counterclockwise'
+
       };
     }
 
@@ -299,9 +558,7 @@ function install(){
     );
   }
 
-  /* =================================
-     SALVAMENTO
-  ================================= */
+  /* SALVAMENTO */
 
   function commit(){
 
@@ -324,6 +581,7 @@ function install(){
 
           rightDirection:
             rightDirection()
+
         })
       );
 
@@ -337,19 +595,399 @@ function install(){
     status(warning);
   }
 
-  /* =================================
-     GEOMETRIA DOS TERMINAIS
+  /* =====================================
+     LINHA DO TEMPO ORIGINAL
+  ===================================== */
 
-     INDIVIDUAL:
-     Apenas os giros daquele sentido.
+  function renderTimeline(points){
 
-     UNIFICADA:
-     Todos os giros em uma linha.
+    const recent=
+      points.slice().reverse();
 
-     Ponto = terminal do vizinho.
-     Primeira linha = vizinho físico.
-     Segunda linha = número sorteado.
-  ================================= */
+    $('timeline').innerHTML=
+
+      recent.length
+
+      ?recent.map((p,i)=>`
+
+        <div
+          class="timeline-item
+          ${i===0?'newest':''}"
+          style="border-color:${p.stroke}"
+        >
+
+          ${ball(p.number)}
+
+          <small style="color:${p.stroke}">
+
+            ${
+              p.direction==='clockwise'
+              ?'↷'
+              :'↶'
+            }
+
+            ${i===0?'Atual':i}
+
+          </small>
+
+        </div>
+
+      `).join('')
+
+      :'<div class="empty">Sem histórico.</div>';
+  }
+
+  /* =====================================
+     CINCO LINHAS DO TEMPO
+
+     Colunas alinhadas com os giros.
+
+     Cada linha registra o resultado
+     independente daquele salto.
+  ===================================== */
+
+  function renderJumpTimeline(
+    h,
+    analysis
+  ){
+
+    if(!h.length){
+
+      $('jump-timeline').innerHTML=`
+
+        <div class="empty">
+          Importe o histórico.
+        </div>
+
+      `;
+
+      return;
+    }
+
+    const start=Math.max(
+      0,h.length-state.graphWindow
+    );
+
+    const indexes=[];
+
+    for(let i=h.length-1;i>=start;i--){
+
+      indexes.push(i);
+    }
+
+    const header=indexes.map(i=>`
+
+      <div class="jump-number">
+
+        ${ball(h[i])}
+
+      </div>
+
+    `).join('');
+
+    const rows=analysis.map(item=>{
+
+      const lookup=new Map(
+        item.timeline.map(
+          entry=>[entry.index,entry]
+        )
+      );
+
+      const cells=indexes.map(i=>{
+
+        const entry=lookup.get(i);
+
+        if(!entry){
+
+          return `
+
+            <div class="jump-cell neutral">
+              —
+            </div>
+
+          `;
+        }
+
+        return `
+
+          <div
+
+            class="jump-cell
+            ${entry.hit?'hit':'miss'}"
+
+            title="
+              Base: ${entry.base}
+              Resultado: ${entry.result}
+              Terminais: ${entry.terminals.join(' e ')}
+              Cobertura: ${entry.count}
+              ${entry.status}
+            "
+
+          >
+
+            ${entry.hit?'G':'L'}
+
+          </div>
+
+        `;
+
+      }).join('');
+
+      return `
+
+        <div class="jump-row">
+
+          <div class="jump-label">
+
+            <strong>
+              ${item.distance}º vizinho
+            </strong>
+
+            <small>
+              ${
+                item.total
+                ?item.accuracy.toFixed(1)+'%'
+                :'—'
+              }
+            </small>
+
+          </div>
+
+          ${cells}
+
+        </div>
+
+      `;
+
+    }).join('');
+
+    $('jump-timeline').innerHTML=`
+
+      <div class="jump-scroll">
+
+        <div class="jump-grid">
+
+          <div class="jump-row">
+
+            <div class="jump-label">
+              Resultado
+            </div>
+
+            ${header}
+
+          </div>
+
+          ${rows}
+
+        </div>
+
+      </div>
+
+      <div class="jump-legend">
+
+        <span class="green-text">
+          ● GREEN
+        </span>
+
+        <span class="loss-text">
+          ● LOSS
+        </span>
+
+        <span>
+          — Sem giro anterior
+        </span>
+
+      </div>
+
+    `;
+  }
+
+  /* =====================================
+     RESUMO DOS CINCO SALTOS
+  ===================================== */
+
+  function renderJumpStats(analysis){
+
+    $('jump-stats').innerHTML=
+
+      analysis.map(item=>`
+
+        <div class="jump-stat">
+
+          <div class="jump-stat-head">
+
+            <strong>
+              ${item.distance}º VIZINHO
+            </strong>
+
+            <strong class="accuracy">
+
+              ${
+                item.total
+                ?item.accuracy.toFixed(1)+'%'
+                :'—'
+              }
+
+            </strong>
+
+          </div>
+
+          <div class="progress">
+
+            <div
+              class="progress-green"
+              style="
+                width:${item.accuracy}%
+              "
+            ></div>
+
+          </div>
+
+          <div class="jump-counts">
+
+            <span class="green-text">
+              GREEN ${item.greens}
+            </span>
+
+            <span class="loss-text">
+              LOSS ${item.losses}
+            </span>
+
+          </div>
+
+          <div class="coverage-info">
+
+            Média:
+            ${item.averageCoverage.toFixed(1)}
+            números cobertos
+
+          </div>
+
+          <div class="coverage-info">
+
+            Referência aleatória:
+            ${
+              item.total
+              ?item.expectedAccuracy.toFixed(1)+'%'
+              :'—'
+            }
+
+          </div>
+
+          <div class="coverage-info">
+
+            Diferença histórica:
+
+            ${
+              item.total
+              ?(
+                item.difference>=0?'+':''
+              )+item.difference.toFixed(1)+' p.p.'
+              :'—'
+            }
+
+          </div>
+
+        </div>
+
+      `).join('');
+  }
+
+  /* =====================================
+     COBERTURAS DO ÚLTIMO RESULTADO
+
+     Mostra a composição de cada salto
+     sem classificar como acerto antes
+     de sair o próximo resultado.
+  ===================================== */
+
+  function renderPending(analysis){
+
+    $('pending').innerHTML=
+
+      analysis.map(item=>{
+
+        const p=item.pending;
+
+        if(!p)return '';
+
+        return `
+
+          <details class="pending-card">
+
+            <summary>
+
+              <strong>
+                ${p.distance}º vizinho
+              </strong>
+
+              <span class="terminal-pair">
+
+                <span style="color:${LEFT}">
+                  ${p.leftTerminal}
+                </span>
+
+                /
+
+                <span style="color:${RIGHT}">
+                  ${p.rightTerminal}
+                </span>
+
+              </span>
+
+              <small>
+                ${p.count} números
+              </small>
+
+            </summary>
+
+            <div class="pending-body">
+
+              <div class="pending-info">
+
+                Base: ${p.base}
+
+                |
+
+                Esquerdo: ${p.left}
+
+                |
+
+                Direito: ${p.right}
+
+              </div>
+
+              <div class="pending-info">
+
+                Terminais:
+                ${p.terminals.join(' e ')}
+
+              </div>
+
+              <div class="coverage-balls">
+
+                ${
+                  p.coverage.map(ball).join('')
+                }
+
+              </div>
+
+              <small>
+                Aguardando próximo resultado.
+              </small>
+
+            </div>
+
+          </details>
+
+        `;
+
+      }).join('');
+  }
+
+  /* =====================================
+     GEOMETRIA ORIGINAL
+  ===================================== */
 
   function renderGraph(
     target,
@@ -370,37 +1008,32 @@ function install(){
       return;
     }
 
-    const unified=
-      mode==='unified';
+    const unified=mode==='unified';
 
-    const width=
-      unified?700:350;
+    const width=unified?700:350;
 
-    const height=
-      unified?335:295;
+    const height=unified?335:295;
 
-    const padLeft=
-      unified?32:23;
+    const padLeft=unified?32:23;
 
-    const padRight=
-      unified?23:17;
+    const padRight=unified?23:17;
 
     const top=30;
 
-    const bottom=
-      unified?245:210;
+    const bottom=unified?245:210;
 
     const x=i=>
+
       points.length===1
+
       ?width/2
+
       :padLeft+
         i*(width-padLeft-padRight)/
         (points.length-1);
 
     const y=t=>
       bottom-t*(bottom-top)/9;
-
-    /* ESCALA 0 A 9 */
 
     const grid=Array.from(
       {length:10},
@@ -412,12 +1045,11 @@ function install(){
           y1="${y(t)}"
           y2="${y(t)}"
           stroke="#655477"
-          stroke-width="1"
-          opacity=".32"
+          opacity=".35"
         />
 
         <text
-          x="${unified?9:5}"
+          x="5"
           y="${y(t)+4}"
           font-size="${unified?13:11}"
           fill="#a49bb9"
@@ -425,8 +1057,6 @@ function install(){
 
       `
     ).join('');
-
-    /* GUIAS VERTICAIS */
 
     const guides=points.map(
       (p,i)=>`
@@ -443,81 +1073,73 @@ function install(){
       `
     ).join('');
 
-    /* LINHA ÚNICA */
-
     const coords=points.map(
       (p,i)=>
         `${x(i)},${y(p.terminal)}`
     ).join(' ');
 
     const lineColor=
-      unified
-      ?'#b6aec8'
-      :mode==='left'
-      ?LEFT
-      :RIGHT;
 
-    /* PONTOS COLORIDOS */
+      unified?'#b6aec8':
+
+      mode==='left'?LEFT:RIGHT;
 
     const marks=points.map(
       (p,i)=>{
 
-        const latest=
-          i===points.length-1;
-
         const fontSize=
+
           unified
-          ?points.length>30
-            ?13
-            :18
-          :points.length>20
-            ?11
-            :16;
+
+          ?points.length>30?13:18
+
+          :points.length>20?11:16;
 
         const numberSize=
+
           unified
-          ?points.length>30
-            ?11
-            :15
-          :points.length>20
-            ?9
-            :12;
+
+          ?points.length>30?11:15
+
+          :points.length>20?9:12;
 
         return `
 
           <g>
 
             <title>
+
               Sorteado: ${p.number}
-              | Vizinho: ${p.neighbor}
-              | Terminal: ${p.terminal}
-              | ${directionName(p.direction)}
+              Vizinho: ${p.neighbor}
+              Terminal: ${p.terminal}
+              ${directionName(p.direction)}
+
             </title>
 
             ${
-              latest
+              i===points.length-1
+
               ?`
 
                 <circle
                   cx="${x(i)}"
                   cy="${y(p.terminal)}"
-                  r="${unified?11:9}"
+                  r="10"
                   fill="${p.stroke}"
                   opacity=".22"
                 />
 
               `
+
               :''
             }
 
             <circle
               cx="${x(i)}"
               cy="${y(p.terminal)}"
-              r="${unified?4.5:4}"
+              r="4"
               fill="${p.stroke}"
             />
-
-            <!-- TERMINAL DO VIZINHO -->
 
             <text
               x="${x(i)}"
@@ -528,8 +1150,6 @@ function install(){
               fill="${p.stroke}"
             >${p.terminal}</text>
 
-            <!-- VIZINHO FÍSICO -->
-
             <text
               x="${x(i)}"
               y="${bottom+25}"
@@ -538,8 +1158,6 @@ function install(){
               font-weight="700"
               fill="${p.stroke}"
             >${p.neighbor}</text>
-
-            <!-- NÚMERO SORTEADO -->
 
             <text
               x="${x(i)}"
@@ -558,9 +1176,7 @@ function install(){
     const sequence=points.map(
       p=>`
 
-        <span style="
-          color:${p.stroke}
-        ">
+        <span style="color:${p.stroke}">
           ${p.terminal}
         </span>
 
@@ -584,7 +1200,7 @@ function install(){
           points="${coords}"
           fill="none"
           stroke="${lineColor}"
-          stroke-width="${unified?2.8:3}"
+          stroke-width="2.8"
           stroke-linecap="round"
           stroke-linejoin="round"
         />
@@ -594,116 +1210,63 @@ function install(){
       </svg>
 
       <div class="sequence">
+
         ${sequence}
+
       </div>
 
     `;
   }
 
-  /* =================================
-     LINHA DO TEMPO
-  ================================= */
+  /* =====================================
+     ÚLTIMOS TERMINAIS
+  ===================================== */
 
-  function renderTimeline(points){
+  function renderLatest(side,points){
 
-    const recent=
-      points.slice().reverse();
-
-    $('timeline').innerHTML=
-
-      recent.length
-
-      ?recent.map((p,i)=>`
-
-        <div
-          class="timeline-item
-          ${i===0?'newest':''}"
-          style="
-            border-color:${p.stroke}
-          "
-        >
-
-          ${ball(p.number)}
-
-          <small style="
-            color:${p.stroke}
-          ">
-
-            ${
-              p.direction==='clockwise'
-              ?'↷'
-              :'↶'
-            }
-
-            ${
-              i===0
-              ?'Atual'
-              :i
-            }
-
-          </small>
-
-        </div>
-
-      `).join('')
-
-      :`
-
-        <div class="empty">
-          Nenhum resultado inserido.
-        </div>
-
-      `;
-  }
-
-  /* =================================
-     ÚLTIMO TERMINAL DE CADA GRUPO
-  ================================= */
-
-  function renderLatest(
-    side,
-    points
-  ){
-
-    const latest=points.at(-1);
+    const latest=points[
+      points.length-1
+    ];
 
     $('last-'+side).textContent=
-      latest?.terminal??'—';
+      latest?latest.terminal:'—';
 
     $('neighbor-'+side).textContent=
+
       latest
+
       ?'Vizinho: '+latest.neighbor
+
       :'—';
 
     $('number-'+side).textContent=
+
       latest
+
       ?'Sorteado: '+latest.number
+
       :'—';
 
     $('count-'+side).textContent=
       points.length+' giros';
   }
 
-  /* =================================
-     ATUALIZAÇÃO GERAL
-  ================================= */
+  /* =====================================
+     ATUALIZAÇÃO COMPLETA
+  ===================================== */
 
   function render(){
 
     const h=history();
 
-    /*
-      Classifica o histórico completo
-      antes de recortar a janela.
-
-      Mantém os sentidos estáveis
-      quando entram novos números.
-    */
-
     const allPoints=terminalData(
+
       h,
+
       state.firstDirection,
+
       state.leftDirection
+
     );
 
     const points=allPoints.slice(
@@ -718,12 +1281,16 @@ function install(){
       p=>p.side==='right'
     );
 
-    $('total').textContent=
-      h.length;
+    const analysis=analyzeJumps(h);
+
+    $('total').textContent=h.length;
 
     $('last').innerHTML=
+
       h.length
-      ?ball(h.at(-1))
+
+      ?ball(h[h.length-1])
+
       :'—';
 
     $('undo').disabled=
@@ -741,8 +1308,6 @@ function install(){
     $('first-direction').value=
       state.firstDirection;
 
-    /* IDENTIFICAÇÃO DOS SENTIDOS */
-
     $('left-sense').textContent=
       directionName(
         state.leftDirection
@@ -753,42 +1318,52 @@ function install(){
         rightDirection()
       );
 
-    /* LEGENDA UNIFICADA */
-
     $('unified-left').textContent=
+
       '● '+directionName(
         state.leftDirection
       );
 
     $('unified-right').textContent=
+
       '● '+directionName(
         rightDirection()
       );
 
-    /* PRÓXIMO SENTIDO */
-
     const nextDirection=
-      h.length%2===0
-      ?state.firstDirection
-      :opposite(
-        state.firstDirection
-      );
 
-    const nextSide=
-      nextDirection===
-      state.leftDirection
-      ?'left'
-      :'right';
+      h.length%2===0
+
+      ?state.firstDirection
+
+      :opposite(state.firstDirection);
 
     $('next-direction').textContent=
       directionName(nextDirection);
 
     $('next-direction').style.color=
-      nextSide==='left'
-      ?LEFT
-      :RIGHT;
 
-    /* GRÁFICO ESQUERDO */
+      nextDirection===state.leftDirection
+
+      ?LEFT:RIGHT;
+
+    /* LINHA DO TEMPO ORIGINAL */
+
+    renderTimeline(points);
+
+    /* NOVAS CINCO LINHAS */
+
+    renderJumpTimeline(h,analysis);
+
+    /* ESTATÍSTICAS */
+
+    renderJumpStats(analysis);
+
+    /* COBERTURAS ATUAIS */
+
+    renderPending(analysis);
+
+    /* GEOMETRIA ESQUERDA */
 
     renderGraph(
       'graph-left',
@@ -796,7 +1371,7 @@ function install(){
       'left'
     );
 
-    /* GRÁFICO DIREITO */
+    /* GEOMETRIA DIREITA */
 
     renderGraph(
       'graph-right',
@@ -804,7 +1379,7 @@ function install(){
       'right'
     );
 
-    /* GRÁFICO UNIFICADO */
+    /* GEOMETRIA UNIFICADA */
 
     renderGraph(
       'graph-unified',
@@ -813,21 +1388,17 @@ function install(){
     );
 
     renderLatest(
-      'left',
-      leftPoints
+      'left',leftPoints
     );
 
     renderLatest(
-      'right',
-      rightPoints
+      'right',rightPoints
     );
-
-    renderTimeline(points);
   }
 
-  /* =================================
+  /* =====================================
      TECLADO
-  ================================= */
+  ===================================== */
 
   for(let n=0;n<=36;n++){
 
@@ -853,9 +1424,7 @@ function install(){
     $('keys').appendChild(button);
   }
 
-  /* =================================
-     IMPORTAR HISTÓRICO
-  ================================= */
+  /* IMPORTAR */
 
   $('import').addEventListener(
     'click',
@@ -864,8 +1433,11 @@ function install(){
       try{
 
         const seed=parse(
+
           $('input').value,
+
           $('order').value==='newest'
+
         );
 
         state.seed=seed;
@@ -877,8 +1449,11 @@ function install(){
         commit();
 
         status(
+
           seed.length+
+
           ' resultados importados.'
+
         );
 
       }catch(error){
@@ -888,9 +1463,7 @@ function install(){
     }
   );
 
-  /* =================================
-     EXEMPLO
-  ================================= */
+  /* EXEMPLO */
 
   $('sample').addEventListener(
     'click',
@@ -908,15 +1481,11 @@ function install(){
 
       commit();
 
-      status(
-        'Exemplo: 8 resultados.'
-      );
+      status('Exemplo carregado.');
     }
   );
 
-  /* =================================
-     APAGAR ÚLTIMO
-  ================================= */
+  /* APAGAR ÚLTIMO */
 
   $('undo').addEventListener(
     'click',
@@ -931,9 +1500,7 @@ function install(){
     }
   );
 
-  /* =================================
-     QUANTIDADE DE GIROS
-  ================================= */
+  /* JANELA VISUAL */
 
   $('graph-window').addEventListener(
     'change',
@@ -952,9 +1519,7 @@ function install(){
     }
   );
 
-  /* =================================
-     SENTIDO ESQUERDO
-  ================================= */
+  /* ESQUERDO */
 
   $('left-direction').addEventListener(
     'change',
@@ -965,17 +1530,14 @@ function install(){
 
       if(validDirection(direction)){
 
-        state.leftDirection=
-          direction;
+        state.leftDirection=direction;
 
         commit();
       }
     }
   );
 
-  /* =================================
-     SENTIDO DIREITO
-  ================================= */
+  /* DIREITO */
 
   $('right-direction').addEventListener(
     'change',
@@ -994,9 +1556,7 @@ function install(){
     }
   );
 
-  /* =================================
-     REFERÊNCIA INICIAL DO HISTÓRICO
-  ================================= */
+  /* REFERÊNCIA INICIAL */
 
   $('first-direction').addEventListener(
     'change',
@@ -1007,40 +1567,27 @@ function install(){
 
       if(validDirection(direction)){
 
-        state.firstDirection=
-          direction;
+        state.firstDirection=direction;
 
         commit();
       }
     }
   );
 
-  /* =================================
-     INVERTER ESQUERDO E DIREITO
-
-     Troca os grupos e as cores.
-
-     Preserva o vizinho físico
-     correspondente ao sentido
-     de cada giro.
-  ================================= */
+  /* INVERTER */
 
   $('invert').addEventListener(
     'click',
     ()=>{
 
       state.leftDirection=
-        opposite(
-          state.leftDirection
-        );
+        opposite(state.leftDirection);
 
       commit();
     }
   );
 
-  /* =================================
-     COPIAR HISTÓRICO
-  ================================= */
+  /* COPIAR HISTÓRICO */
 
   $('export').addEventListener(
     'click',
@@ -1061,9 +1608,7 @@ function install(){
         await navigator.clipboard
           .writeText(text);
 
-        status(
-          'Histórico copiado.'
-        );
+        status('Histórico copiado.');
 
       }catch(error){
 
@@ -1074,9 +1619,7 @@ function install(){
     }
   );
 
-  /* =================================
-     FECHAR
-  ================================= */
+  /* FECHAR */
 
   $('close').addEventListener(
     'click',
@@ -1086,15 +1629,16 @@ function install(){
   render();
 }
 
-/* ===================================
-   INTERFACE VISUAL
-=================================== */
+/* =========================================
+   INTERFACE
+========================================= */
 
 const VIEW=`
 
 <style>
 
 :host{
+
   display:block;
   position:fixed;
   inset:0;
@@ -1104,6 +1648,7 @@ const VIEW=`
   color:#eeeafa;
   font:14px/1.45 system-ui,sans-serif;
   color-scheme:dark;
+
 }
 
 *{
@@ -1127,7 +1672,6 @@ header{
 h1{
   margin:0;
   font-size:24px;
-  letter-spacing:-.7px;
 }
 
 h1 span{
@@ -1137,7 +1681,7 @@ h1 span{
 h2{
   margin:0;
   font-size:12px;
-  letter-spacing:1px;
+  letter-spacing:.7px;
   text-transform:uppercase;
 }
 
@@ -1159,11 +1703,13 @@ header p{
 }
 
 button,select,textarea{
+
   font:inherit;
   color:#eeeafa;
   background:#201932;
   border:1px solid #443758;
   border-radius:8px;
+
 }
 
 button,select{
@@ -1185,34 +1731,42 @@ button.primary{
 }
 
 .panel{
+
   padding:12px;
   background:#181227;
   border:1px solid #30263f;
   border-radius:12px;
   margin-bottom:10px;
+
 }
 
 .panel-head{
+
   display:flex;
   justify-content:space-between;
   align-items:center;
   gap:8px;
   margin-bottom:10px;
+
 }
 
 textarea{
+
   width:100%;
   min-height:70px;
   padding:10px;
   background:#100c1c;
   resize:vertical;
+
 }
 
 .actions{
+
   display:flex;
   flex-wrap:wrap;
   gap:6px;
   margin-top:8px;
+
 }
 
 .actions select{
@@ -1230,6 +1784,7 @@ textarea{
 /* BOLAS */
 
 .ball{
+
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -1240,6 +1795,7 @@ textarea{
   font-size:12px;
   font-weight:700;
   flex:none;
+
 }
 
 .ball.red,.keys .red{
@@ -1260,11 +1816,13 @@ textarea{
 /* TECLADO */
 
 .keys{
+
   display:grid;
   grid-template-columns:
     repeat(7,minmax(0,1fr));
   gap:5px;
   margin-top:10px;
+
 }
 
 .keys button{
@@ -1277,18 +1835,21 @@ textarea{
 /* RESULTADOS */
 
 .stat-row{
+
   display:grid;
-  grid-template-columns:
-    1fr 1fr 1fr;
+  grid-template-columns:1fr 1fr 1fr;
   gap:6px;
   margin-bottom:10px;
+
 }
 
 .stat-row>div{
+
   padding:8px 3px;
   text-align:center;
   background:#20192f;
   border-radius:8px;
+
 }
 
 .stat-row strong{
@@ -1308,16 +1869,19 @@ textarea{
   margin-top:12px;
 }
 
-/* LINHA DO TEMPO */
+/* LINHA DO TEMPO ORIGINAL */
 
 .timeline{
+
   display:flex;
   flex-wrap:wrap;
   gap:5px;
   padding:6px 0;
+
 }
 
 .timeline-item{
+
   display:flex;
   flex-direction:column;
   align-items:center;
@@ -1326,6 +1890,7 @@ textarea{
   border:1px solid;
   border-radius:7px;
   background:#171124;
+
 }
 
 .timeline-item small{
@@ -1337,15 +1902,239 @@ textarea{
   border-width:2px;
 }
 
-/* CONTROLES */
+/* CINCO LINHAS DO TEMPO */
+
+.jump-scroll{
+  overflow-x:auto;
+  padding-bottom:8px;
+}
+
+.jump-grid{
+  width:max-content;
+  min-width:100%;
+}
+
+.jump-row{
+
+  display:flex;
+  align-items:center;
+  gap:4px;
+  margin-bottom:5px;
+
+}
+
+.jump-label{
+
+  position:sticky;
+  left:0;
+  z-index:2;
+  flex:0 0 94px;
+  min-height:35px;
+  padding:5px;
+  background:#20192f;
+  border-radius:5px;
+  font-size:10px;
+
+}
+
+.jump-label strong,
+.jump-label small{
+  display:block;
+}
+
+.jump-label small{
+  font-size:10px;
+  color:#cbbde5;
+}
+
+.jump-number{
+
+  flex:0 0 31px;
+  text-align:center;
+
+}
+
+.jump-number .ball{
+  width:28px;
+  height:28px;
+}
+
+.jump-cell{
+
+  flex:0 0 31px;
+  height:32px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:5px;
+  font-size:13px;
+  font-weight:800;
+
+}
+
+.jump-cell.hit{
+  background:#125337;
+  border:1px solid #35ce83;
+  color:#7ef4b5;
+}
+
+.jump-cell.miss{
+  background:#612435;
+  border:1px solid #ef5266;
+  color:#ff9ba8;
+}
+
+.jump-cell.neutral{
+  background:#292238;
+  color:#a49bb9;
+}
+
+.jump-legend{
+
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:12px;
+  font-size:10px;
+  color:#a49bb9;
+  margin-top:10px;
+
+}
+
+.green-text{
+  color:#35ce83;
+}
+
+.loss-text{
+  color:#ef5266;
+}
+
+/* ESTATÍSTICAS */
+
+.jump-stats{
+
+  display:grid;
+  grid-template-columns:
+    repeat(auto-fit,minmax(145px,1fr));
+  gap:7px;
+  margin-top:10px;
+
+}
+
+.jump-stat{
+
+  padding:10px;
+  background:#20192f;
+  border:1px solid #39304e;
+  border-radius:9px;
+
+}
+
+.jump-stat-head{
+
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:5px;
+  font-size:10px;
+
+}
+
+.accuracy{
+  color:#eeeafa;
+  font-size:17px;
+}
+
+.progress{
+
+  height:7px;
+  background:#612435;
+  border-radius:8px;
+  overflow:hidden;
+  margin:9px 0;
+
+}
+
+.progress-green{
+  height:100%;
+  background:#35ce83;
+}
+
+.jump-counts{
+
+  display:flex;
+  justify-content:space-between;
+  gap:5px;
+  font-size:10px;
+  font-weight:700;
+
+}
+
+.coverage-info{
+
+  font-size:10px;
+  color:#b7aacd;
+  margin-top:5px;
+
+}
+
+/* COBERTURAS */
+
+.pending-card{
+
+  background:#20192f;
+  border:1px solid #39304e;
+  border-radius:8px;
+  margin-bottom:6px;
+
+}
+
+.pending-card summary{
+
+  cursor:pointer;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:7px;
+  padding:10px;
+  font-size:11px;
+
+}
+
+.terminal-pair{
+  font-size:21px;
+  font-weight:800;
+}
+
+.pending-body{
+  padding:10px;
+  border-top:1px solid #39304e;
+}
+
+.pending-info{
+  color:#cbbde5;
+  font-size:11px;
+  margin-bottom:7px;
+}
+
+.coverage-balls{
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px;
+  margin:10px 0;
+}
+
+/* CONTROLES DA GEOMETRIA */
 
 .graph-controls{
+
   display:flex;
   justify-content:space-between;
   align-items:center;
   flex-wrap:wrap;
   gap:7px;
   margin-bottom:10px;
+
 }
 
 #graph-window{
@@ -1355,6 +2144,7 @@ textarea{
 }
 
 .reference-control{
+
   display:flex;
   justify-content:space-between;
   align-items:center;
@@ -1363,6 +2153,7 @@ textarea{
   background:#20192f;
   border-radius:8px;
   margin-bottom:10px;
+
 }
 
 .reference-control label{
@@ -1376,23 +2167,27 @@ textarea{
   padding:5px;
 }
 
-/* GEOMETRIAS INDIVIDUAIS */
+/* GRÁFICOS INDIVIDUAIS */
 
 .terminal-charts{
+
   display:grid;
   grid-template-columns:
     minmax(0,1fr)
     minmax(0,1fr);
   gap:7px;
+
 }
 
 .terminal-card{
+
   min-width:0;
   background:#20192f;
   border:1px solid #39304e;
   border-radius:10px;
   padding:8px 4px;
   overflow:hidden;
+
 }
 
 .left-title{
@@ -1404,6 +2199,7 @@ textarea{
 }
 
 .direction-select{
+
   display:block;
   width:100%;
   min-height:37px;
@@ -1413,6 +2209,7 @@ textarea{
   text-align:center;
   margin-bottom:8px;
   background:#130f21;
+
 }
 
 #left-direction{
@@ -1426,11 +2223,13 @@ textarea{
 }
 
 .sense-label{
+
   display:block;
   text-align:center;
   font-size:11px;
   font-weight:700;
   margin:5px 0;
+
 }
 
 #left-sense{
@@ -1442,15 +2241,16 @@ textarea{
 }
 
 .count{
+
   display:block;
   text-align:center;
   font-size:10px;
   margin-bottom:5px;
+
 }
 
-/* BOTÃO INVERTER */
-
 #invert{
+
   width:100%;
   margin:10px 0;
   min-height:42px;
@@ -1458,27 +2258,32 @@ textarea{
   font-weight:700;
   background:#302344;
   border-color:#655087;
+
 }
 
 /* GEOMETRIA UNIFICADA */
 
 .unified-card{
+
   background:#20192f;
   border:1px solid #443758;
   border-radius:10px;
   padding:10px 4px;
   margin-top:4px;
+
 }
 
 .unified-title{
+
   text-align:center;
   font-size:13px;
   font-weight:750;
-  letter-spacing:.5px;
   margin:3px 0 10px;
+
 }
 
 .legend{
+
   display:flex;
   justify-content:center;
   align-items:center;
@@ -1487,6 +2292,7 @@ textarea{
   margin:5px 0;
   font-size:11px;
   font-weight:700;
+
 }
 
 #unified-left{
@@ -1497,15 +2303,16 @@ textarea{
   color:#60bdf0;
 }
 
-/* SVG */
-
 .terminal-svg{
+
   display:block;
   width:100%;
   height:auto;
+
 }
 
 .sequence{
+
   text-align:center;
   font-size:12px;
   font-weight:750;
@@ -1513,6 +2320,7 @@ textarea{
   padding:8px 3px;
   border-top:1px solid #39304e;
   overflow-wrap:anywhere;
+
 }
 
 .separator{
@@ -1520,8 +2328,10 @@ textarea{
 }
 
 .latest-terminal{
+
   text-align:center;
   padding:8px 0;
+
 }
 
 .latest-terminal small{
@@ -1546,21 +2356,23 @@ textarea{
 }
 
 .note{
+
   color:#a49bb9;
   font-size:10px;
   line-height:1.7;
   text-align:center;
   margin:8px 0 0;
+
 }
 
 .empty{
+
   color:#a49bb9;
   font-size:11px;
   text-align:center;
   padding:25px 4px;
-}
 
-/* CELULAR */
+}
 
 @media(max-width:600px){
 
@@ -1599,6 +2411,11 @@ textarea{
   #next-direction{
     font-size:11px;
   }
+
+  .jump-label{
+    flex-basis:85px;
+  }
+
 }
 
 </style>
@@ -1610,11 +2427,11 @@ textarea{
   <div>
 
     <h1>
-      Vitória <span>Radar V7</span>
+      Vitória <span>Radar V8</span>
     </h1>
 
     <p>
-      Geometria dos vizinhos físicos
+      Geometria + cinco saltos físicos
     </p>
 
   </div>
@@ -1682,8 +2499,6 @@ textarea{
 
   <div id="status"></div>
 
-  <!-- RESULTADO ATUAL -->
-
   <div class="stat-row">
 
     <div>
@@ -1714,16 +2529,11 @@ textarea{
 
   </div>
 
-  <!-- TECLADO -->
-
-  <div
-    id="keys"
-    class="keys"
-  ></div>
+  <div id="keys" class="keys"></div>
 
 </section>
 
-<!-- LINHA DO TEMPO -->
+<!-- LINHA DO TEMPO ORIGINAL -->
 
 <section class="panel">
 
@@ -1735,14 +2545,55 @@ textarea{
 
   </div>
 
-  <div
-    id="timeline"
-    class="timeline"
-  ></div>
+  <div id="timeline" class="timeline"></div>
 
 </section>
 
-<!-- GEOMETRIA DOS TERMINAIS -->
+<!-- NOVA LINHA DO TEMPO -->
+
+<section class="panel">
+
+  <div class="panel-head">
+
+    <h2>Linha do tempo dos vizinhos</h2>
+
+    <small>1º ao 5º</small>
+
+  </div>
+
+  <div id="jump-timeline"></div>
+
+  <div class="jump-stats" id="jump-stats">
+  </div>
+
+  <p class="note">
+
+    Dois terminais por salto.
+    Todos os números dos terminais
+    com um vizinho de cada lado.
+    Estatísticas do histórico completo.
+
+  </p>
+
+</section>
+
+<!-- COBERTURAS ATUAIS -->
+
+<section class="panel">
+
+  <div class="panel-head">
+
+    <h2>Terminais por salto</h2>
+
+    <small>Último resultado</small>
+
+  </div>
+
+  <div id="pending"></div>
+
+</section>
+
+<!-- GEOMETRIA ORIGINAL -->
 
 <section class="panel">
 
@@ -1752,43 +2603,27 @@ textarea{
 
     <select id="graph-window">
 
-      <option value="6">
-        6 giros
-      </option>
+      <option value="6">6 giros</option>
 
-      <option value="8">
-        8 giros
-      </option>
+      <option value="8">8 giros</option>
 
-      <option value="10">
-        10 giros
-      </option>
+      <option value="10">10 giros</option>
 
       <option value="14" selected>
         14 giros
       </option>
 
-      <option value="20">
-        20 giros
-      </option>
+      <option value="20">20 giros</option>
 
-      <option value="30">
-        30 giros
-      </option>
+      <option value="30">30 giros</option>
 
-      <option value="40">
-        40 giros
-      </option>
+      <option value="40">40 giros</option>
 
-      <option value="50">
-        50 giros
-      </option>
+      <option value="50">50 giros</option>
 
     </select>
 
   </div>
-
-  <!-- REFERÊNCIA INICIAL -->
 
   <div class="reference-control">
 
@@ -1810,11 +2645,9 @@ textarea{
 
   </div>
 
-  <!-- GEOMETRIAS INDIVIDUAIS -->
-
   <div class="terminal-charts">
 
-    <!-- ESQUERDO AMARELO -->
+    <!-- ESQUERDO -->
 
     <div class="terminal-card">
 
@@ -1853,9 +2686,7 @@ textarea{
 
         <small>Último terminal</small>
 
-        <strong id="last-left">
-          —
-        </strong>
+        <strong id="last-left">—</strong>
 
         <small id="neighbor-left"></small>
 
@@ -1865,7 +2696,7 @@ textarea{
 
     </div>
 
-    <!-- DIREITO AZUL -->
+    <!-- DIREITO -->
 
     <div class="terminal-card">
 
@@ -1904,9 +2735,7 @@ textarea{
 
         <small>Último terminal</small>
 
-        <strong id="last-right">
-          —
-        </strong>
+        <strong id="last-right">—</strong>
 
         <small id="neighbor-right"></small>
 
@@ -1918,18 +2747,18 @@ textarea{
 
   </div>
 
-  <!-- INVERSÃO -->
-
   <button id="invert">
-    ↔ Inverter esquerdo e direito
-  </button>
 
-  <!-- GEOMETRIA UNIFICADA -->
+    ↔ Inverter esquerdo e direito
+
+  </button>
 
   <div class="unified-card">
 
     <div class="unified-title">
+
       GEOMETRIA UNIFICADA
+
     </div>
 
     <div class="legend">
@@ -1946,16 +2775,10 @@ textarea{
 
   <p class="note">
 
-    Antigo → Recente.<br>
-
-    Pontos: terminais dos vizinhos físicos.<br>
-
-    Primeira linha inferior: vizinhos.<br>
-
-    Segunda linha inferior: sorteados.<br>
-
-    Amarelo = esquerdo.<br>
-
+    Pontos: terminais dos vizinhos físicos.
+    Primeira linha inferior: vizinhos.
+    Segunda linha inferior: sorteados.
+    Amarelo = esquerdo.
     Azul = direito.
 
   </p>
@@ -1966,9 +2789,9 @@ textarea{
 
 `;
 
-/* ===================================
+/* =========================================
    INICIALIZAÇÃO
-=================================== */
+========================================= */
 
 if(
   typeof module==='object'&&
@@ -1976,11 +2799,27 @@ if(
 ){
 
   module.exports={
+
     WHEEL,
+
     parse,
+
+    wheelNumber,
+
     getNeighbor,
-    terminalData,
-    opposite
+
+    terminalNumbers,
+
+    terminalCoverage,
+
+    coverOneNeighbor,
+
+    buildJump,
+
+    analyzeJumps,
+
+    terminalData
+
   };
 }
 
@@ -1993,9 +2832,13 @@ if(typeof document!=='undefined'){
   }else{
 
     document.addEventListener(
+
       'DOMContentLoaded',
+
       install,
+
       {once:true}
+
     );
   }
 }
