@@ -1,20 +1,18 @@
 
 /* =========================================
-   VITÓRIA RADAR V8
-   GEOMETRIA + ANÁLISE DE 5 SALTOS
+   VITÓRIA RADAR V9
+   GEOMETRIA + TERMINAIS EXATOS
 
-   - Geometria esquerda
-   - Geometria direita
+   - 8 saltos físicos bilaterais
+   - 8 linhas GREEN / LOSS
+   - Terminais exatos
+   - Ranking das 3 melhores distâncias
+   - Seleção de 6 terminais distintos
+   - Janela de análise ajustável
+   - Geometria esquerda e direita
    - Geometria unificada
-   - Inversão de sentidos
-   - Análise do 1º ao 5º vizinho
-   - Dois terminais por salto
-   - Todos os números dos terminais
-   - Um vizinho físico de cada lado
-   - GREEN / LOSS
-   - Assertividade individual
+   - Inversão dos sentidos
    - Histórico automático
-   - Sem antecipação de resultados
 ========================================= */
 
 (()=>{
@@ -37,14 +35,19 @@ const NUMBERS=Array.from(
   {length:37},(_,i)=>i
 );
 
+const DISTANCES=[
+  1,2,3,4,5,6,7,8
+];
+
+const WINDOWS=[
+  6,8,10,14,20,30,40,50,
+  70,100,150,200
+];
+
 const LEFT='#ffc45e';
 const RIGHT='#60bdf0';
 const GREEN='#35ce83';
 const LOSS='#ef5266';
-
-const WINDOWS=[
-  6,8,10,14,20,30,40,50
-];
 
 const RED=new Set([
   1,3,5,7,9,12,14,16,18,19,
@@ -52,21 +55,20 @@ const RED=new Set([
 ]);
 
 const SAMPLE=[
-  33,22,14,7,20,31,
-  16,8,23,5,29,13,
-  24,10,6,17,35,19
+  31,23,11,12,5,25,13,4,
+  10,28,7,2,10,14,16,23,
+  14,32,32,1,21,25,3,9,
+  18,26,18,31,17,35,7,31,
+  23,1,24,22,5,7,9,21,
+  33,16,13,23,31,13,4,4,
+  23,18,7,24,2,11,30,0,
+  4,13,23,1,31,32,36,21,
+  27,7,11,27,5,29,20,6
 ];
 
 const valid=n=>
   Number.isInteger(n)&&
   n>=0&&n<=36;
-
-const color=n=>
-  n===0?'zero':
-  RED.has(n)?'red':'black';
-
-const ball=n=>
-  `<span class="ball ${color(n)}">${n}</span>`;
 
 const validDirection=d=>
   d==='clockwise'||
@@ -81,6 +83,21 @@ const directionName=d=>
   d==='clockwise'
   ?'Horário'
   :'Anti-horário';
+
+const color=n=>
+  n===0?'zero':
+  RED.has(n)?'red':'black';
+
+const ball=n=>
+  `<span class="ball ${color(n)}">${n}</span>`;
+
+const unique=a=>[...new Set(a)];
+
+const percent=(g,t)=>
+  t?g/t*100:0;
+
+const pct=(g,t)=>
+  t?percent(g,t).toFixed(1)+'%':'—';
 
 /* =========================================
    IMPORTAÇÃO
@@ -113,7 +130,7 @@ function parse(text,newest){
 }
 
 /* =========================================
-   GEOMETRIA FÍSICA DA RODA
+   VIZINHANÇA FÍSICA
 ========================================= */
 
 function wheelNumber(number,step){
@@ -139,11 +156,15 @@ function getNeighbor(number,direction){
 }
 
 /* =========================================
-   TODOS OS NÚMEROS DE UM TERMINAL
+   TERMINAIS EXATOS
 
-   Exemplo:
-   Terminal 3 = 3,13,23,33
-   Terminal 9 = 9,19,29
+   Terminal 3:
+   3,13,23,33
+
+   Terminal 9:
+   9,19,29
+
+   SEM VIZINHOS ADICIONAIS
 ========================================= */
 
 function terminalNumbers(terminal){
@@ -153,66 +174,13 @@ function terminalNumbers(terminal){
   );
 }
 
-/* =========================================
-   COBERTURA DE UM VIZINHO
-
-   Número central
-   Um vizinho esquerdo
-   Um vizinho direito
-========================================= */
-
-function coverOneNeighbor(number){
-
-  return [
-
-    wheelNumber(number,-1),
-
-    number,
-
-    wheelNumber(number,1)
-
-  ];
-}
-
-/* =========================================
-   COBERTURA COMPLETA DO TERMINAL
-
-   Todos os números do terminal,
-   cada um com um vizinho de cada lado.
-========================================= */
-
 function terminalCoverage(terminal){
 
-  const coverage=new Set();
-
-  terminalNumbers(terminal)
-    .forEach(number=>{
-
-      coverOneNeighbor(number)
-        .forEach(n=>coverage.add(n));
-
-    });
-
-  return [...coverage]
-    .sort((a,b)=>a-b);
+  return terminalNumbers(terminal);
 }
 
 /* =========================================
-   MOTOR DE SALTOS
-
-   Exemplo:
-   Base 33
-   Salto 5
-
-   Esquerdo = 23
-   Direito = 9
-
-   Terminais = 3 e 9
-
-   Cobertura:
-   Todos os números dos terminais
-   3 e 9 com um vizinho físico
-   de cada lado.
+   MOTOR DOS OITO SALTOS
 ========================================= */
 
 function buildJump(number,distance){
@@ -229,21 +197,14 @@ function buildJump(number,distance){
 
   const rightTerminal=right%10;
 
-  const terminals=[
-    ...new Set([
-      leftTerminal,
-      rightTerminal
-    ])
-  ];
+  const terminals=unique([
+    leftTerminal,
+    rightTerminal
+  ]);
 
-  const coverage=new Set();
-
-  terminals.forEach(terminal=>{
-
-    terminalCoverage(terminal)
-      .forEach(n=>coverage.add(n));
-
-  });
+  const coverage=NUMBERS.filter(
+    n=>terminals.includes(n%10)
+  );
 
   return {
 
@@ -261,65 +222,71 @@ function buildJump(number,distance){
 
     terminals,
 
-    coverage:[...coverage]
-      .sort((a,b)=>a-b),
+    coverage,
 
-    count:coverage.size
+    count:coverage.length
 
   };
 }
 
 /* =========================================
-   TESTE HISTÓRICO
+   ANÁLISE HISTÓRICA
 
-   Cada resultado gera cinco coberturas.
+   Analisa somente a janela selecionada.
 
-   O resultado seguinte confirma
-   GREEN ou LOSS.
+   Uma janela de 14 resultados possui
+   13 transições internas confirmadas.
 
-   O último resultado fica pendente.
-
-   Nenhum resultado futuro participa
-   da construção da cobertura.
+   O resultado seguinte precisa possuir
+   exatamente um dos terminais indicados.
 ========================================= */
 
-function analyzeJumps(history){
+function analyzeJumps(history,windowSize){
+
+  const h=history.slice(-windowSize);
 
   const results=[];
 
-  for(let distance=1;distance<=5;distance++){
+  for(const distance of DISTANCES){
 
     const timeline=[];
 
     let greens=0;
     let losses=0;
+
+    let leftGreens=0;
+    let rightGreens=0;
+
     let totalCoverage=0;
 
-    for(let i=0;i<history.length-1;i++){
+    for(let i=0;i<h.length-1;i++){
 
-      const base=history[i];
+      const base=h[i];
 
-      const result=history[i+1];
+      const result=h[i+1];
 
-      const projection=buildJump(
+      const resultTerminal=result%10;
+
+      const p=buildJump(
         base,distance
       );
 
-      const hit=
-        projection.coverage.includes(
-          result
-        );
+      const leftHit=
+        resultTerminal===p.leftTerminal;
 
-      if(hit){
+      const rightHit=
+        resultTerminal===p.rightTerminal;
 
-        greens++;
+      const hit=leftHit||rightHit;
 
-      }else{
+      if(hit)greens++;
+      else losses++;
 
-        losses++;
-      }
+      if(leftHit)leftGreens++;
 
-      totalCoverage+=projection.count;
+      if(rightHit)rightGreens++;
+
+      totalCoverage+=p.count;
 
       timeline.push({
 
@@ -329,17 +296,27 @@ function analyzeJumps(history){
 
         result,
 
+        resultTerminal,
+
         distance,
 
-        left:projection.left,
+        left:p.left,
 
-        right:projection.right,
+        right:p.right,
 
-        terminals:projection.terminals,
+        leftTerminal:p.leftTerminal,
 
-        coverage:projection.coverage,
+        rightTerminal:p.rightTerminal,
 
-        count:projection.count,
+        terminals:p.terminals,
+
+        coverage:p.coverage,
+
+        count:p.count,
+
+        leftHit,
+
+        rightHit,
 
         hit,
 
@@ -350,9 +327,9 @@ function analyzeJumps(history){
 
     const total=greens+losses;
 
-    const accuracy=total
-      ?greens/total*100
-      :0;
+    const accuracy=percent(
+      greens,total
+    );
 
     const averageCoverage=total
       ?totalCoverage/total
@@ -361,9 +338,9 @@ function analyzeJumps(history){
     const expectedAccuracy=
       averageCoverage/37*100;
 
-    const pending=history.length
+    const pending=h.length
       ?buildJump(
-        history[history.length-1],
+        h[h.length-1],
         distance
       )
       :null;
@@ -375,6 +352,18 @@ function analyzeJumps(history){
       greens,
 
       losses,
+
+      leftGreens,
+
+      rightGreens,
+
+      leftAccuracy:percent(
+        leftGreens,total
+      ),
+
+      rightAccuracy:percent(
+        rightGreens,total
+      ),
 
       total,
 
@@ -398,12 +387,349 @@ function analyzeJumps(history){
 }
 
 /* =========================================
-   MOTOR GEOMÉTRICO ORIGINAL
+   RANKING DAS DISTÂNCIAS
 
-   Cada giro pertence a um sentido.
+   1. Maior porcentagem histórica.
+   2. Maior diferença sobre a
+      referência aleatória.
+   3. Menor distância em caso de empate.
+========================================= */
 
-   O gráfico utiliza o terminal
-   do vizinho físico correspondente.
+function rankJumps(analysis){
+
+  return [...analysis].sort(
+    (a,b)=>
+
+      b.accuracy-a.accuracy||
+
+      b.difference-a.difference||
+
+      a.distance-b.distance
+
+  );
+}
+
+/* =========================================
+   SELEÇÃO DOS SEIS TERMINAIS
+
+   Prioridade:
+   3 melhores distâncias.
+
+   Elimina terminais repetidos.
+
+   Se necessário, utiliza a 4ª,
+   5ª, 6ª, 7ª ou 8ª distância.
+
+   Caso os oito saltos não produzam
+   seis terminais distintos, completa
+   com a frequência dos terminais
+   dentro da janela histórica.
+
+   Não utiliza resultados futuros.
+========================================= */
+
+function selectSixTerminals(
+  history,
+  analysis,
+  windowSize
+){
+
+  const ranking=rankJumps(analysis);
+
+  const topThree=ranking.slice(0,3);
+
+  const selected=[];
+
+  const sources=[];
+
+  if(history.length<2){
+
+    return {
+
+      terminals:[],
+
+      numbers:[],
+
+      sources:[],
+
+      ranking,
+
+      topThree,
+
+      count:0,
+
+      expectedAccuracy:0
+
+    };
+  }
+
+  for(const item of ranking){
+
+    if(!item.pending)continue;
+
+    const p=item.pending;
+
+    const candidates=[
+
+      {
+        terminal:p.leftTerminal,
+        side:'left',
+        accuracy:item.leftAccuracy,
+        neighbor:p.left
+      },
+
+      {
+        terminal:p.rightTerminal,
+        side:'right',
+        accuracy:item.rightAccuracy,
+        neighbor:p.right
+      }
+
+    ].sort(
+      (a,b)=>b.accuracy-a.accuracy
+    );
+
+    for(const candidate of candidates){
+
+      if(selected.length>=6)break;
+
+      if(
+        selected.includes(
+          candidate.terminal
+        )
+      )continue;
+
+      selected.push(
+        candidate.terminal
+      );
+
+      sources.push({
+
+        terminal:candidate.terminal,
+
+        distance:item.distance,
+
+        side:candidate.side,
+
+        neighbor:candidate.neighbor,
+
+        accuracy:item.accuracy,
+
+        sideAccuracy:candidate.accuracy,
+
+        type:'jump'
+
+      });
+    }
+
+    if(selected.length>=6)break;
+  }
+
+  /* COMPLEMENTO SE NECESSÁRIO */
+
+  if(selected.length<6){
+
+    const recent=history.slice(
+      -windowSize
+    );
+
+    const frequency=Array.from(
+      {length:10},
+      (_,terminal)=>({
+
+        terminal,
+
+        count:recent.filter(
+          n=>n%10===terminal
+        ).length
+
+      })
+    ).sort(
+      (a,b)=>
+        b.count-a.count||
+        a.terminal-b.terminal
+    );
+
+    for(const item of frequency){
+
+      if(selected.length>=6)break;
+
+      if(
+        selected.includes(
+          item.terminal
+        )
+      )continue;
+
+      selected.push(item.terminal);
+
+      sources.push({
+
+        terminal:item.terminal,
+
+        distance:null,
+
+        side:null,
+
+        neighbor:null,
+
+        accuracy:percent(
+          item.count,
+          recent.length
+        ),
+
+        type:'frequency'
+
+      });
+    }
+  }
+
+  const numbers=NUMBERS.filter(
+    n=>selected.includes(n%10)
+  );
+
+  return {
+
+    terminals:selected,
+
+    numbers,
+
+    sources,
+
+    ranking,
+
+    topThree,
+
+    count:numbers.length,
+
+    expectedAccuracy:
+      numbers.length/37*100
+
+  };
+}
+
+/* =========================================
+   TESTE HISTÓRICO DOS SEIS TERMINAIS
+
+   A cada giro:
+
+   1. Utiliza apenas resultados anteriores.
+   2. Calcula o ranking dos oito saltos.
+   3. Seleciona seis terminais.
+   4. Confere o próximo resultado.
+
+   Não utiliza o resultado que será
+   conferido para escolher os terminais.
+========================================= */
+
+function analyzeSixHistory(
+  history,
+  windowSize
+){
+
+  const timeline=[];
+
+  let greens=0;
+  let losses=0;
+  let totalCoverage=0;
+
+  const start=Math.max(
+    2,
+    history.length-windowSize+1
+  );
+
+  for(let i=start;i<history.length;i++){
+
+    const previous=history.slice(
+      Math.max(0,i-windowSize),
+      i
+    );
+
+    const analysis=analyzeJumps(
+      previous,windowSize
+    );
+
+    const selection=selectSixTerminals(
+      previous,
+      analysis,
+      windowSize
+    );
+
+    if(selection.terminals.length!==6){
+
+      continue;
+    }
+
+    const result=history[i];
+
+    const terminal=result%10;
+
+    const hit=selection.terminals
+      .includes(terminal);
+
+    if(hit)greens++;
+    else losses++;
+
+    totalCoverage+=selection.count;
+
+    timeline.push({
+
+      index:i,
+
+      base:history[i-1],
+
+      result,
+
+      terminal,
+
+      terminals:[
+        ...selection.terminals
+      ],
+
+      numbers:[
+        ...selection.numbers
+      ],
+
+      count:selection.count,
+
+      hit,
+
+      status:hit?'GREEN':'LOSS'
+
+    });
+  }
+
+  const total=greens+losses;
+
+  return {
+
+    greens,
+
+    losses,
+
+    total,
+
+    accuracy:percent(greens,total),
+
+    averageCoverage:total
+      ?totalCoverage/total
+      :0,
+
+    expectedAccuracy:total
+      ?totalCoverage/total/37*100
+      :0,
+
+    timeline
+
+  };
+}
+
+/* =========================================
+   GEOMETRIA DOS TERMINAIS
+
+   Alternância de sentido mantida.
+
+   Utiliza o vizinho físico imediato
+   de cada número sorteado.
 ========================================= */
 
 function terminalData(
@@ -504,7 +830,7 @@ function install(){
     $('status').textContent=text;
   };
 
-  /* RECUPERAÇÃO */
+  /* RECUPERAÇÃO DO HISTÓRICO */
 
   try{
 
@@ -557,8 +883,6 @@ function install(){
       'Histórico anterior indisponível.'
     );
   }
-
-  /* SALVAMENTO */
 
   function commit(){
 
@@ -638,128 +962,156 @@ function install(){
   }
 
   /* =====================================
-     CINCO LINHAS DO TEMPO
-
-     Colunas alinhadas com os giros.
-
-     Cada linha registra o resultado
-     independente daquele salto.
+     OITO LINHAS DO TEMPO
+     + LINHA DOS SEIS TERMINAIS
   ===================================== */
 
   function renderJumpTimeline(
     h,
-    analysis
+    analysis,
+    sixStats
   ){
 
-    if(!h.length){
+    const recent=h.slice(
+      -state.graphWindow
+    );
 
-      $('jump-timeline').innerHTML=`
+    if(!recent.length){
 
-        <div class="empty">
-          Importe o histórico.
-        </div>
+      $('jump-timeline').innerHTML=
 
-      `;
+        '<div class="empty">Sem histórico.</div>';
 
       return;
     }
 
-    const start=Math.max(
-      0,h.length-state.graphWindow
+    const indexes=Array.from(
+      {length:recent.length},
+      (_,i)=>recent.length-1-i
     );
 
-    const indexes=[];
-
-    for(let i=h.length-1;i>=start;i--){
-
-      indexes.push(i);
-    }
+    const offset=h.length-recent.length;
 
     const header=indexes.map(i=>`
 
       <div class="jump-number">
-
-        ${ball(h[i])}
-
+        ${ball(recent[i])}
       </div>
 
     `).join('');
+
+    const ranking=rankJumps(analysis);
+
+    const top=ranking.slice(0,3)
+      .map(item=>item.distance);
+
+    function cell(entry){
+
+      if(!entry){
+
+        return `
+
+          <div class="jump-cell neutral">
+            —
+          </div>
+
+        `;
+      }
+
+      return `
+
+        <div
+
+          class="jump-cell
+          ${entry.hit?'hit':'miss'}"
+
+          title="
+            Base: ${entry.base}
+            Resultado: ${entry.result}
+            Terminais: ${entry.terminals.join(', ')}
+            ${entry.status}
+          "
+
+        >
+
+          ${entry.hit?'G':'L'}
+
+        </div>
+
+      `;
+    }
 
     const rows=analysis.map(item=>{
 
       const lookup=new Map(
         item.timeline.map(
-          entry=>[entry.index,entry]
+          e=>[e.index,e]
         )
       );
-
-      const cells=indexes.map(i=>{
-
-        const entry=lookup.get(i);
-
-        if(!entry){
-
-          return `
-
-            <div class="jump-cell neutral">
-              —
-            </div>
-
-          `;
-        }
-
-        return `
-
-          <div
-
-            class="jump-cell
-            ${entry.hit?'hit':'miss'}"
-
-            title="
-              Base: ${entry.base}
-              Resultado: ${entry.result}
-              Terminais: ${entry.terminals.join(' e ')}
-              Cobertura: ${entry.count}
-              ${entry.status}
-            "
-
-          >
-
-            ${entry.hit?'G':'L'}
-
-          </div>
-
-        `;
-
-      }).join('');
 
       return `
 
         <div class="jump-row">
 
-          <div class="jump-label">
+          <div class="jump-label
+            ${item.total&&top.includes(item.distance)
+              ?'top-label':''}">
 
             <strong>
               ${item.distance}º vizinho
             </strong>
 
             <small>
-              ${
-                item.total
-                ?item.accuracy.toFixed(1)+'%'
-                :'—'
-              }
+              ${pct(item.greens,item.total)}
             </small>
 
           </div>
 
-          ${cells}
+          ${
+            indexes.map(
+              i=>cell(lookup.get(i))
+            ).join('')
+          }
 
         </div>
 
       `;
 
     }).join('');
+
+    const sixLookup=new Map(
+      sixStats.timeline.map(
+        e=>[e.index,e]
+      )
+    );
+
+    const sixRow=`
+
+      <div class="jump-row">
+
+        <div class="jump-label six-label">
+
+          <strong>
+            6 TERMINAIS
+          </strong>
+
+          <small>
+            ${pct(sixStats.greens,sixStats.total)}
+          </small>
+
+        </div>
+
+        ${
+          indexes.map(
+            i=>cell(
+              sixLookup.get(offset+i)
+            )
+          ).join('')
+        }
+
+      </div>
+
+    `;
 
     $('jump-timeline').innerHTML=`
 
@@ -779,6 +1131,8 @@ function install(){
 
           ${rows}
 
+          ${sixRow}
+
         </div>
 
       </div>
@@ -794,7 +1148,7 @@ function install(){
         </span>
 
         <span>
-          — Sem giro anterior
+          — Sem avaliação
         </span>
 
       </div>
@@ -803,16 +1157,271 @@ function install(){
   }
 
   /* =====================================
-     RESUMO DOS CINCO SALTOS
+     SEIS TERMINAIS DO PRÓXIMO GIRO
+  ===================================== */
+
+  function renderSelection(selection,h){
+
+    if(selection.terminals.length!==6){
+
+      $('selection').innerHTML=`
+
+        <div class="empty">
+          Insira pelo menos dois resultados.
+        </div>
+
+      `;
+
+      return;
+    }
+
+    const terminalBoxes=
+      selection.sources.map(item=>`
+
+        <div class="terminal-target">
+
+          <strong>
+            ${item.terminal}
+          </strong>
+
+          <small>
+
+            ${
+              item.distance
+              ?item.distance+'º salto'
+              :'Frequência'
+            }
+
+          </small>
+
+          <small>
+
+            ${
+              item.type==='jump'
+              ?item.accuracy.toFixed(1)+'%'
+              :'Complemento'
+            }
+
+          </small>
+
+        </div>
+
+      `).join('');
+
+    $('selection').innerHTML=`
+
+      <div class="selection-base">
+
+        Número de referência:
+
+        ${ball(h[h.length-1])}
+
+      </div>
+
+      <div class="six-targets">
+
+        ${terminalBoxes}
+
+      </div>
+
+      <div class="selection-info">
+
+        ${selection.count} números distintos
+
+        ·
+
+        Referência aleatória:
+        ${selection.expectedAccuracy.toFixed(1)}%
+
+      </div>
+
+      <div class="coverage-balls">
+
+        ${selection.numbers.map(ball).join('')}
+
+      </div>
+
+      <button id="copy-six" class="primary">
+
+        Copiar seis terminais
+
+      </button>
+
+      <button id="copy-coverage">
+
+        Copiar números cobertos
+
+      </button>
+
+    `;
+
+    $('copy-six').onclick=()=>{
+
+      copyText(
+        selection.terminals.join(' ')
+      );
+    };
+
+    $('copy-coverage').onclick=()=>{
+
+      copyText(
+        selection.numbers.join(' ')
+      );
+    };
+  }
+
+  /* =====================================
+     DESEMPENHO DOS SEIS TERMINAIS
+  ===================================== */
+
+  function renderSixStats(stats){
+
+    $('six-stats').innerHTML=`
+
+      <div class="six-performance">
+
+        <div>
+
+          <small>Assertividade</small>
+
+          <strong>
+            ${pct(stats.greens,stats.total)}
+          </strong>
+
+        </div>
+
+        <div>
+
+          <small>GREEN</small>
+
+          <strong class="green-text">
+            ${stats.greens}
+          </strong>
+
+        </div>
+
+        <div>
+
+          <small>LOSS</small>
+
+          <strong class="loss-text">
+            ${stats.losses}
+          </strong>
+
+        </div>
+
+      </div>
+
+      <div class="progress">
+
+        <div class="progress-green"
+          style="width:${stats.accuracy}%">
+        </div>
+
+      </div>
+
+      <div class="coverage-info">
+
+        ${stats.total} avaliações
+
+        ·
+
+        Média de
+        ${stats.averageCoverage.toFixed(1)}
+        números cobertos
+
+      </div>
+
+      <div class="coverage-info">
+
+        Referência aleatória:
+        ${
+          stats.total
+          ?stats.expectedAccuracy.toFixed(1)+'%'
+          :'—'
+        }
+
+      </div>
+
+    `;
+  }
+
+  /* =====================================
+     RANKING DAS TRÊS MELHORES
+  ===================================== */
+
+  function renderRanking(analysis){
+
+    const ranking=rankJumps(analysis);
+
+    if(!ranking[0]?.total){
+
+      $('ranking').innerHTML=
+
+        '<div class="empty">Aguardando transições.</div>';
+
+      return;
+    }
+
+    $('ranking').innerHTML=
+
+      ranking.slice(0,3).map(
+        (item,index)=>`
+
+          <div class="rank-card">
+
+            <small>
+              ${index+1}º COLOCADO
+            </small>
+
+            <strong>
+              ${item.distance}º vizinho
+            </strong>
+
+            <div class="rank-percent">
+
+              ${item.accuracy.toFixed(1)}%
+
+            </div>
+
+            <div class="rank-terminals">
+
+              ${
+                item.pending
+                ?item.pending.terminals.join(' · ')
+                :'—'
+              }
+
+            </div>
+
+            <small>
+              ${item.greens}G / ${item.losses}L
+            </small>
+
+          </div>
+
+        `
+      ).join('');
+  }
+
+  /* =====================================
+     ESTATÍSTICAS DOS OITO SALTOS
   ===================================== */
 
   function renderJumpStats(analysis){
+
+    const ranking=rankJumps(analysis);
+
+    const top=ranking.slice(0,3)
+      .map(item=>item.distance);
 
     $('jump-stats').innerHTML=
 
       analysis.map(item=>`
 
-        <div class="jump-stat">
+        <div class="jump-stat
+          ${item.total&&top.includes(item.distance)
+            ?'best-stat':''}">
 
           <div class="jump-stat-head">
 
@@ -822,11 +1431,7 @@ function install(){
 
             <strong class="accuracy">
 
-              ${
-                item.total
-                ?item.accuracy.toFixed(1)+'%'
-                :'—'
-              }
+              ${pct(item.greens,item.total)}
 
             </strong>
 
@@ -836,9 +1441,7 @@ function install(){
 
             <div
               class="progress-green"
-              style="
-                width:${item.accuracy}%
-              "
+              style="width:${item.accuracy}%"
             ></div>
 
           </div>
@@ -855,17 +1458,36 @@ function install(){
 
           </div>
 
+          <div class="side-stats">
+
+            <span style="color:${LEFT}">
+
+              E:
+              ${pct(item.leftGreens,item.total)}
+
+            </span>
+
+            <span style="color:${RIGHT}">
+
+              D:
+              ${pct(item.rightGreens,item.total)}
+
+            </span>
+
+          </div>
+
           <div class="coverage-info">
 
             Média:
             ${item.averageCoverage.toFixed(1)}
-            números cobertos
+            números
 
           </div>
 
           <div class="coverage-info">
 
             Referência aleatória:
+
             ${
               item.total
               ?item.expectedAccuracy.toFixed(1)+'%'
@@ -876,13 +1498,12 @@ function install(){
 
           <div class="coverage-info">
 
-            Diferença histórica:
+            Diferença:
 
             ${
               item.total
-              ?(
-                item.difference>=0?'+':''
-              )+item.difference.toFixed(1)+' p.p.'
+              ?(item.difference>=0?'+':'')+
+                item.difference.toFixed(1)+' p.p.'
               :'—'
             }
 
@@ -894,11 +1515,7 @@ function install(){
   }
 
   /* =====================================
-     COBERTURAS DO ÚLTIMO RESULTADO
-
-     Mostra a composição de cada salto
-     sem classificar como acerto antes
-     de sair o próximo resultado.
+     TERMINAIS EXATOS DE CADA SALTO
   ===================================== */
 
   function renderPending(analysis){
@@ -959,21 +1576,19 @@ function install(){
 
               <div class="pending-info">
 
-                Terminais:
+                Terminais exatos:
                 ${p.terminals.join(' e ')}
 
               </div>
 
               <div class="coverage-balls">
 
-                ${
-                  p.coverage.map(ball).join('')
-                }
+                ${p.coverage.map(ball).join('')}
 
               </div>
 
               <small>
-                Aguardando próximo resultado.
+                Sem vizinhos adicionais.
               </small>
 
             </div>
@@ -997,20 +1612,19 @@ function install(){
 
     if(!points.length){
 
-      $(target).innerHTML=`
+      $(target).innerHTML=
 
-        <div class="empty">
-          Aguardando resultados
-        </div>
-
-      `;
+        '<div class="empty">Aguardando resultados</div>';
 
       return;
     }
 
     const unified=mode==='unified';
 
-    const width=unified?700:350;
+    const width=Math.max(
+      unified?700:350,
+      points.length*28+55
+    );
 
     const height=unified?335:295;
 
@@ -1085,92 +1699,73 @@ function install(){
       mode==='left'?LEFT:RIGHT;
 
     const marks=points.map(
-      (p,i)=>{
+      (p,i)=>`
 
-        const fontSize=
+        <g>
 
-          unified
+          <title>
 
-          ?points.length>30?13:18
+            Sorteado: ${p.number}
+            Vizinho: ${p.neighbor}
+            Terminal: ${p.terminal}
+            ${directionName(p.direction)}
 
-          :points.length>20?11:16;
+          </title>
 
-        const numberSize=
+          ${
+            i===points.length-1
 
-          unified
+            ?`
 
-          ?points.length>30?11:15
+              <circle
+                cx="${x(i)}"
+                cy="${y(p.terminal)}"
+                r="10"
+                fill="${p.stroke}"
+                opacity=".22"
+              />
 
-          :points.length>20?9:12;
+            `
 
-        return `
+            :''
+          }
 
-          <g>
+          <circle
+            cx="${x(i)}"
+            cy="${y(p.terminal)}"
+            r="4"
+            fill="${p.stroke}"
+          />
 
-            <title>
+          <text
+            x="${x(i)}"
+            y="${y(p.terminal)-10}"
+            text-anchor="middle"
+            font-size="${unified?18:16}"
+            font-weight="800"
+            fill="${p.stroke}"
+          >${p.terminal}</text>
 
-              Sorteado: ${p.number}
-              Vizinho: ${p.neighbor}
-              Terminal: ${p.terminal}
-              ${directionName(p.direction)}
+          <text
+            x="${x(i)}"
+            y="${bottom+25}"
+            text-anchor="middle"
+            font-size="${unified?15:12}"
+            font-weight="700"
+            fill="${p.stroke}"
+          >${p.neighbor}</text>
 
-            </title>
+          <text
+            x="${x(i)}"
+            y="${bottom+48}"
+            text-anchor="middle"
+            font-size="${unified?15:12}"
+            fill="#e1d9ef"
+          >${p.number}</text>
 
-            ${
-              i===points.length-1
+        </g>
 
-              ?`
-
-                <circle
-                  cx="${x(i)}"
-                  cy="${y(p.terminal)}"
-                  r="10"
-                  fill="${p.stroke}"
-                  opacity=".22"
-                />
-
-              `
-
-              :''
-            }
-
-            <circle
-              cx="${x(i)}"
-              cy="${y(p.terminal)}"
-              r="4"
-              fill="${p.stroke}"
-            />
-
-            <text
-              x="${x(i)}"
-              y="${y(p.terminal)-10}"
-              text-anchor="middle"
-              font-size="${fontSize}"
-              font-weight="800"
-              fill="${p.stroke}"
-            >${p.terminal}</text>
-
-            <text
-              x="${x(i)}"
-              y="${bottom+25}"
-              text-anchor="middle"
-              font-size="${numberSize}"
-              font-weight="700"
-              fill="${p.stroke}"
-            >${p.neighbor}</text>
-
-            <text
-              x="${x(i)}"
-              y="${bottom+48}"
-              text-anchor="middle"
-              font-size="${numberSize}"
-              fill="#e1d9ef"
-            >${p.number}</text>
-
-          </g>
-
-        `;
-      }
+      `
     ).join('');
 
     const sequence=points.map(
@@ -1185,29 +1780,36 @@ function install(){
       '<span class="separator"> · </span>'
     );
 
+    const standardWidth=unified?700:350;
+
     $(target).innerHTML=`
 
-      <svg
-        class="terminal-svg"
-        viewBox="0 0 ${width} ${height}"
-      >
+      <div class="graph-scroll">
 
-        ${grid}
+        <svg
+          class="terminal-svg"
+          style="min-width:${width/standardWidth*100}%"
+          viewBox="0 0 ${width} ${height}"
+        >
 
-        ${guides}
+          ${grid}
 
-        <polyline
-          points="${coords}"
-          fill="none"
-          stroke="${lineColor}"
-          stroke-width="2.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
+          ${guides}
 
-        ${marks}
+          <polyline
+            points="${coords}"
+            fill="none"
+            stroke="${lineColor}"
+            stroke-width="2.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
 
-      </svg>
+          ${marks}
+
+        </svg>
+
+      </div>
 
       <div class="sequence">
 
@@ -1217,10 +1819,6 @@ function install(){
 
     `;
   }
-
-  /* =====================================
-     ÚLTIMOS TERMINAIS
-  ===================================== */
 
   function renderLatest(side,points){
 
@@ -1252,7 +1850,34 @@ function install(){
   }
 
   /* =====================================
-     ATUALIZAÇÃO COMPLETA
+     COPIAR
+  ===================================== */
+
+  async function copyText(text){
+
+    try{
+
+      await navigator.clipboard
+        .writeText(text);
+
+      status('Copiado.');
+
+    }catch(error){
+
+      $('input').value=text;
+
+      $('input').focus();
+
+      $('input').select();
+
+      status(
+        'Texto selecionado para copiar.'
+      );
+    }
+  }
+
+  /* =====================================
+     ATUALIZAÇÃO GERAL
   ===================================== */
 
   function render(){
@@ -1281,7 +1906,20 @@ function install(){
       p=>p.side==='right'
     );
 
-    const analysis=analyzeJumps(h);
+    const analysis=analyzeJumps(
+      h,state.graphWindow
+    );
+
+    const selection=selectSixTerminals(
+      h,
+      analysis,
+      state.graphWindow
+    );
+
+    const sixStats=analyzeSixHistory(
+      h,
+      state.graphWindow
+    );
 
     $('total').textContent=h.length;
 
@@ -1298,6 +1936,15 @@ function install(){
 
     $('graph-window').value=
       String(state.graphWindow);
+
+    $('analysis-window').value=
+      String(state.graphWindow);
+
+    $('window-info').textContent=
+
+      Math.min(
+        h.length,state.graphWindow
+      )+' resultados';
 
     $('left-direction').value=
       state.leftDirection;
@@ -1347,23 +1994,21 @@ function install(){
 
       ?LEFT:RIGHT;
 
-    /* LINHA DO TEMPO ORIGINAL */
-
     renderTimeline(points);
 
-    /* NOVAS CINCO LINHAS */
+    renderJumpTimeline(
+      h,analysis,sixStats
+    );
 
-    renderJumpTimeline(h,analysis);
+    renderSelection(selection,h);
 
-    /* ESTATÍSTICAS */
+    renderSixStats(sixStats);
+
+    renderRanking(analysis);
 
     renderJumpStats(analysis);
 
-    /* COBERTURAS ATUAIS */
-
     renderPending(analysis);
-
-    /* GEOMETRIA ESQUERDA */
 
     renderGraph(
       'graph-left',
@@ -1371,15 +2016,11 @@ function install(){
       'left'
     );
 
-    /* GEOMETRIA DIREITA */
-
     renderGraph(
       'graph-right',
       rightPoints,
       'right'
     );
-
-    /* GEOMETRIA UNIFICADA */
 
     renderGraph(
       'graph-unified',
@@ -1426,211 +2067,184 @@ function install(){
 
   /* IMPORTAR */
 
-  $('import').addEventListener(
-    'click',
-    ()=>{
+  $('import').onclick=()=>{
 
-      try{
+    try{
 
-        const seed=parse(
+      const seed=parse(
 
-          $('input').value,
+        $('input').value,
 
-          $('order').value==='newest'
+        $('order').value==='newest'
 
-        );
+      );
 
-        state.seed=seed;
-
-        state.manual=[];
-
-        $('input').value='';
-
-        commit();
-
-        status(
-
-          seed.length+
-
-          ' resultados importados.'
-
-        );
-
-      }catch(error){
-
-        status(error.message);
-      }
-    }
-  );
-
-  /* EXEMPLO */
-
-  $('sample').addEventListener(
-    'click',
-    ()=>{
-
-      state.seed=[...SAMPLE];
+      state.seed=seed;
 
       state.manual=[];
 
-      state.firstDirection=
-        'clockwise';
-
-      state.leftDirection=
-        'counterclockwise';
+      $('input').value='';
 
       commit();
 
-      status('Exemplo carregado.');
+      status(
+
+        seed.length+
+
+        ' resultados importados.'
+
+      );
+
+    }catch(error){
+
+      status(error.message);
     }
-  );
+  };
+
+  /* EXEMPLO */
+
+  $('sample').onclick=()=>{
+
+    state.seed=[...SAMPLE];
+
+    state.manual=[];
+
+    state.firstDirection=
+      'clockwise';
+
+    state.leftDirection=
+      'counterclockwise';
+
+    commit();
+
+    status('Exemplo carregado.');
+  };
 
   /* APAGAR ÚLTIMO */
 
-  $('undo').addEventListener(
-    'click',
-    ()=>{
+  $('undo').onclick=()=>{
 
-      if(state.manual.length){
+    if(state.manual.length){
 
-        state.manual.pop();
-
-        commit();
-      }
-    }
-  );
-
-  /* JANELA VISUAL */
-
-  $('graph-window').addEventListener(
-    'change',
-    ()=>{
-
-      const value=Number(
-        $('graph-window').value
-      );
-
-      if(WINDOWS.includes(value)){
-
-        state.graphWindow=value;
-
-        commit();
-      }
-    }
-  );
-
-  /* ESQUERDO */
-
-  $('left-direction').addEventListener(
-    'change',
-    ()=>{
-
-      const direction=
-        $('left-direction').value;
-
-      if(validDirection(direction)){
-
-        state.leftDirection=direction;
-
-        commit();
-      }
-    }
-  );
-
-  /* DIREITO */
-
-  $('right-direction').addEventListener(
-    'change',
-    ()=>{
-
-      const direction=
-        $('right-direction').value;
-
-      if(validDirection(direction)){
-
-        state.leftDirection=
-          opposite(direction);
-
-        commit();
-      }
-    }
-  );
-
-  /* REFERÊNCIA INICIAL */
-
-  $('first-direction').addEventListener(
-    'change',
-    ()=>{
-
-      const direction=
-        $('first-direction').value;
-
-      if(validDirection(direction)){
-
-        state.firstDirection=direction;
-
-        commit();
-      }
-    }
-  );
-
-  /* INVERTER */
-
-  $('invert').addEventListener(
-    'click',
-    ()=>{
-
-      state.leftDirection=
-        opposite(state.leftDirection);
+      state.manual.pop();
 
       commit();
     }
-  );
+  };
 
-  /* COPIAR HISTÓRICO */
+  /* JANELAS SINCRONIZADAS */
 
-  $('export').addEventListener(
-    'click',
-    async()=>{
+  function changeWindow(value){
 
-      const text=history().join(' ');
+    const n=Number(value);
 
-      $('input').value=text;
+    if(WINDOWS.includes(n)){
 
-      $('order').value='oldest';
+      state.graphWindow=n;
 
-      $('input').focus();
-
-      $('input').select();
-
-      try{
-
-        await navigator.clipboard
-          .writeText(text);
-
-        status('Histórico copiado.');
-
-      }catch(error){
-
-        status(
-          'Histórico selecionado para copiar.'
-        );
-      }
+      commit();
     }
-  );
+  }
+
+  $('graph-window').onchange=e=>
+
+    changeWindow(e.target.value);
+
+  $('analysis-window').onchange=e=>
+
+    changeWindow(e.target.value);
+
+  /* SENTIDO ESQUERDO */
+
+  $('left-direction').onchange=e=>{
+
+    const direction=e.target.value;
+
+    if(validDirection(direction)){
+
+      state.leftDirection=direction;
+
+      commit();
+    }
+  };
+
+  /* SENTIDO DIREITO */
+
+  $('right-direction').onchange=e=>{
+
+    const direction=e.target.value;
+
+    if(validDirection(direction)){
+
+      state.leftDirection=
+        opposite(direction);
+
+      commit();
+    }
+  };
+
+  /* REFERÊNCIA INICIAL */
+
+  $('first-direction').onchange=e=>{
+
+    const direction=e.target.value;
+
+    if(validDirection(direction)){
+
+      state.firstDirection=direction;
+
+      commit();
+    }
+  };
+
+  /* INVERTER */
+
+  $('invert').onclick=()=>{
+
+    state.leftDirection=
+      opposite(state.leftDirection);
+
+    commit();
+  };
+
+  /* EXPORTAR */
+
+  $('export').onclick=()=>{
+
+    const text=history().join(' ');
+
+    $('input').value=text;
+
+    $('order').value='oldest';
+
+    copyText(text);
+  };
 
   /* FECHAR */
 
-  $('close').addEventListener(
-    'click',
-    ()=>host.remove()
-  );
+  $('close').onclick=()=>
+
+    host.remove();
 
   render();
 }
 
 /* =========================================
-   INTERFACE
+   OPÇÕES DE JANELA
+========================================= */
+
+const WINDOW_OPTIONS=WINDOWS.map(
+  n=>`
+
+    <option value="${n}">
+      ${n} giros
+    </option>
+
+  `
+).join('');
+
+/* =========================================
+   INTERFACE COMPLETA
 ========================================= */
 
 const VIEW=`
@@ -1745,6 +2359,7 @@ button.primary{
   display:flex;
   justify-content:space-between;
   align-items:center;
+  flex-wrap:wrap;
   gap:8px;
   margin-bottom:10px;
 
@@ -1869,7 +2484,7 @@ textarea{
   margin-top:12px;
 }
 
-/* LINHA DO TEMPO ORIGINAL */
+/* LINHA DO TEMPO */
 
 .timeline{
 
@@ -1902,7 +2517,152 @@ textarea{
   border-width:2px;
 }
 
-/* CINCO LINHAS DO TEMPO */
+/* SEIS TERMINAIS */
+
+.selection-base{
+
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  margin-bottom:12px;
+  color:#cbbde5;
+  font-size:12px;
+
+}
+
+.six-targets{
+
+  display:grid;
+  grid-template-columns:
+    repeat(6,minmax(0,1fr));
+  gap:5px;
+
+}
+
+.terminal-target{
+
+  text-align:center;
+  padding:10px 2px;
+  border:1px solid #8064bd;
+  border-radius:8px;
+  background:#2c2045;
+
+}
+
+.terminal-target strong{
+
+  display:block;
+  color:#e4d5ff;
+  font-size:32px;
+  line-height:1.2;
+
+}
+
+.terminal-target small{
+
+  display:block;
+  font-size:9px;
+  margin-top:4px;
+
+}
+
+.selection-info{
+
+  text-align:center;
+  color:#b7aacd;
+  font-size:11px;
+  margin:12px 0;
+
+}
+
+#copy-six,
+#copy-coverage{
+
+  width:100%;
+  margin-top:6px;
+
+}
+
+.six-performance{
+
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:5px;
+  margin-top:10px;
+
+}
+
+.six-performance>div{
+
+  background:#20192f;
+  padding:8px 4px;
+  border-radius:8px;
+  text-align:center;
+
+}
+
+.six-performance strong{
+
+  display:block;
+  font-size:23px;
+
+}
+
+/* RANKING */
+
+.ranking{
+
+  display:grid;
+  grid-template-columns:
+    repeat(3,minmax(0,1fr));
+  gap:6px;
+  margin:10px 0;
+
+}
+
+.rank-card{
+
+  text-align:center;
+  padding:10px 3px;
+  background:#20192f;
+  border:1px solid #47765f;
+  border-radius:9px;
+
+}
+
+.rank-card strong{
+
+  display:block;
+  font-size:12px;
+  margin-top:6px;
+
+}
+
+.rank-card small{
+
+  font-size:9px;
+
+}
+
+.rank-percent{
+
+  font-size:24px;
+  font-weight:800;
+  color:#35ce83;
+  margin:5px 0;
+
+}
+
+.rank-terminals{
+
+  font-size:23px;
+  font-weight:800;
+  color:#d5b9ff;
+
+}
+
+/* LINHAS DE SALTOS */
 
 .jump-scroll{
   overflow-x:auto;
@@ -1945,6 +2705,15 @@ textarea{
 .jump-label small{
   font-size:10px;
   color:#cbbde5;
+}
+
+.top-label{
+  border-left:3px solid #35ce83;
+}
+
+.six-label{
+  border-left:3px solid #a88aff;
+  background:#302344;
 }
 
 .jump-number{
@@ -2030,6 +2799,10 @@ textarea{
 
 }
 
+.best-stat{
+  border-color:#35ce83;
+}
+
 .jump-stat-head{
 
   display:flex;
@@ -2060,7 +2833,8 @@ textarea{
   background:#35ce83;
 }
 
-.jump-counts{
+.jump-counts,
+.side-stats{
 
   display:flex;
   justify-content:space-between;
@@ -2068,6 +2842,10 @@ textarea{
   font-size:10px;
   font-weight:700;
 
+}
+
+.side-stats{
+  margin-top:7px;
 }
 
 .coverage-info{
@@ -2120,11 +2898,12 @@ textarea{
 .coverage-balls{
   display:flex;
   flex-wrap:wrap;
+  justify-content:center;
   gap:4px;
   margin:10px 0;
 }
 
-/* CONTROLES DA GEOMETRIA */
+/* CONTROLES */
 
 .graph-controls{
 
@@ -2137,10 +2916,13 @@ textarea{
 
 }
 
-#graph-window{
+#graph-window,
+#analysis-window{
+
   min-height:34px;
   font-size:11px;
   padding:5px;
+
 }
 
 .reference-control{
@@ -2167,7 +2949,7 @@ textarea{
   padding:5px;
 }
 
-/* GRÁFICOS INDIVIDUAIS */
+/* GEOMETRIAS */
 
 .terminal-charts{
 
@@ -2303,6 +3085,10 @@ textarea{
   color:#60bdf0;
 }
 
+.graph-scroll{
+  overflow-x:auto;
+}
+
 .terminal-svg{
 
   display:block;
@@ -2416,6 +3202,18 @@ textarea{
     flex-basis:85px;
   }
 
+  .terminal-target strong{
+    font-size:28px;
+  }
+
+  .terminal-target small{
+    font-size:8px;
+  }
+
+  .rank-percent{
+    font-size:21px;
+  }
+
 }
 
 </style>
@@ -2427,11 +3225,11 @@ textarea{
   <div>
 
     <h1>
-      Vitória <span>Radar V8</span>
+      Vitória <span>Radar V9</span>
     </h1>
 
     <p>
-      Geometria + cinco saltos físicos
+      Geometria e terminais exatos
     </p>
 
   </div>
@@ -2533,6 +3331,35 @@ textarea{
 
 </section>
 
+<!-- SEIS TERMINAIS -->
+
+<section class="panel">
+
+  <div class="panel-head">
+
+    <h2>
+      Seis terminais — próximo giro
+    </h2>
+
+    <select id="analysis-window">
+
+      ${WINDOW_OPTIONS}
+
+    </select>
+
+  </div>
+
+  <div id="selection"></div>
+
+  <p class="note">
+
+    Seleção baseada no ranking histórico.
+    Não representa previsão garantida.
+
+  </p>
+
+</section>
+
 <!-- LINHA DO TEMPO ORIGINAL -->
 
 <section class="panel">
@@ -2549,41 +3376,88 @@ textarea{
 
 </section>
 
-<!-- NOVA LINHA DO TEMPO -->
+<!-- OITO SALTOS -->
 
 <section class="panel">
 
   <div class="panel-head">
 
-    <h2>Linha do tempo dos vizinhos</h2>
+    <h2>Linha do tempo dos terminais</h2>
 
-    <small>1º ao 5º</small>
+    <small id="window-info"></small>
 
   </div>
 
   <div id="jump-timeline"></div>
 
-  <div class="jump-stats" id="jump-stats">
-  </div>
-
   <p class="note">
 
-    Dois terminais por salto.
-    Todos os números dos terminais
-    com um vizinho de cada lado.
-    Estatísticas do histórico completo.
+    Do 1º ao 8º vizinho físico.
+    Somente terminais exatos.
+    Sem vizinhos adicionais.
 
   </p>
 
 </section>
 
-<!-- COBERTURAS ATUAIS -->
+<!-- RESULTADO DOS SEIS TERMINAIS -->
 
 <section class="panel">
 
   <div class="panel-head">
 
-    <h2>Terminais por salto</h2>
+    <h2>
+      Desempenho dos seis terminais
+    </h2>
+
+  </div>
+
+  <div id="six-stats"></div>
+
+  <p class="note">
+
+    Cada seleção histórica é calculada
+    antes do resultado correspondente.
+
+  </p>
+
+</section>
+
+<!-- RANKING -->
+
+<section class="panel">
+
+  <div class="panel-head">
+
+    <h2>Três melhores distâncias</h2>
+
+  </div>
+
+  <div class="ranking" id="ranking"></div>
+
+</section>
+
+<!-- ESTATÍSTICAS -->
+
+<section class="panel">
+
+  <div class="panel-head">
+
+    <h2>Assertividade dos oito saltos</h2>
+
+  </div>
+
+  <div class="jump-stats" id="jump-stats"></div>
+
+</section>
+
+<!-- TERMINAIS POR SALTO -->
+
+<section class="panel">
+
+  <div class="panel-head">
+
+    <h2>Terminais exatos por salto</h2>
 
     <small>Último resultado</small>
 
@@ -2603,23 +3477,7 @@ textarea{
 
     <select id="graph-window">
 
-      <option value="6">6 giros</option>
-
-      <option value="8">8 giros</option>
-
-      <option value="10">10 giros</option>
-
-      <option value="14" selected>
-        14 giros
-      </option>
-
-      <option value="20">20 giros</option>
-
-      <option value="30">30 giros</option>
-
-      <option value="40">40 giros</option>
-
-      <option value="50">50 giros</option>
+      ${WINDOW_OPTIONS}
 
     </select>
 
@@ -2790,7 +3648,7 @@ textarea{
 `;
 
 /* =========================================
-   INICIALIZAÇÃO
+   EXPORTAÇÃO DO MOTOR
 ========================================= */
 
 if(
@@ -2812,16 +3670,24 @@ if(
 
     terminalCoverage,
 
-    coverOneNeighbor,
-
     buildJump,
 
     analyzeJumps,
+
+    rankJumps,
+
+    selectSixTerminals,
+
+    analyzeSixHistory,
 
     terminalData
 
   };
 }
+
+/* =========================================
+   INICIALIZAÇÃO
+========================================= */
 
 if(typeof document!=='undefined'){
 
