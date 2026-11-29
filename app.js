@@ -1,8 +1,15 @@
 
-/* VITÓRIA RADAR V4
-   GEOMETRIA DOS TERMINAIS
-   MEMÓRIA INDIVIDUAL DE 5 GIROS
-   FREQUÊNCIA HISTÓRICA POR TERMINAL
+/* VITÓRIA RADAR V5
+   GEOMETRIA PURA DOS TERMINAIS
+
+   - Importação de histórico
+   - Teclado 0 a 36
+   - Linha do tempo dos resultados
+   - Geometria esquerda
+   - Geometria direita
+   - Sentido horário independente
+   - Sentido anti-horário independente
+   - Salvamento automático
 */
 
 (()=>{
@@ -29,19 +36,17 @@ const KEY='vitoria-radar-v1';
 const LEFT='#ffc45e';
 const RIGHT='#60bdf0';
 
-const HOUSES=[
-  'Primeira casa',
-  'Segunda casa',
-  'Terceira casa',
-  'Quarta casa',
-  'Quinta casa'
+const WINDOWS=[
+  6,8,10,14,20,30
 ];
 
 const valid=n=>
-  Number.isInteger(n)&&n>=0&&n<=36;
+  Number.isInteger(n)&&
+  n>=0&&n<=36;
 
-const mod10=n=>
-  ((n%10)+10)%10;
+const validDirection=d=>
+  d==='clockwise'||
+  d==='counterclockwise';
 
 const color=n=>
   n===0?'zero':
@@ -50,30 +55,9 @@ const color=n=>
 const ball=n=>
   `<span class="ball ${color(n)}">${n}</span>`;
 
-function neighbors(n){
-
-  const i=POS.get(n);
-
-  return {
-    number:n,
-    left:WHEEL[(i+36)%37],
-    right:WHEEL[(i+1)%37]
-  };
-}
-
-function terminalData(history){
-
-  return history.map(n=>{
-
-    const p=neighbors(n);
-
-    return {
-      ...p,
-      leftTerminal:p.left%10,
-      rightTerminal:p.right%10
-    };
-  });
-}
+/* ===================================
+   IMPORTAÇÃO
+=================================== */
 
 function parse(text,newest){
 
@@ -88,444 +72,86 @@ function parse(text,newest){
       !valid(Number(t))
     )
   ){
+
     throw Error(
       'Insira números inteiros de 0 a 36.'
     );
   }
 
-  const h=tokens.map(Number);
+  const result=tokens.map(Number);
 
-  return newest?h.reverse():h;
+  return newest
+    ?result.reverse()
+    :result;
 }
 
 /* ===================================
-   MOTOR GEOMÉTRICO
+   VIZINHO POR SENTIDO DA ROLETA
+
+   Horário:
+   próximo número na roda.
+
+   Anti-horário:
+   número anterior na roda.
 =================================== */
 
-function circularStep(a,b){
-
-  const delta=mod10(b-a);
-
-  if(delta===2)return 2;
-  if(delta===4)return 4;
-  if(delta===6)return -4;
-  if(delta===8)return -2;
-
-  return null;
-}
-
-function detectBlock(values){
-
-  if(values.length<2)return null;
-
-  const end=values.length-1;
-
-  const a=values[end-1];
-  const b=values[end];
-
-  if(a%2!==b%2||a===b){
-    return null;
-  }
-
-  const step=circularStep(a,b);
-
-  if(step===null)return null;
-
-  let start=end-1;
-
-  while(start>0){
-
-    if(
-      mod10(values[start-1]+step)
-      !==values[start]
-    ){
-      break;
-    }
-
-    start--;
-  }
-
-  const block=values.slice(start);
-
-  const continuation=mod10(
-    block.at(-1)+step
-  );
-
-  const returnTerminal=mod10(
-    block[0]-step
-  );
-
-  return {
-    block,
-    step,
-    jump:Math.abs(step),
-    parity:b%2===0?'PAR':'ÍMPAR',
-    direction:step>0
-      ?'CRESCENTE'
-      :'DECRESCENTE',
-    continuation,
-    returnTerminal,
-    targets:[
-      ...new Set([
-        continuation,
-        returnTerminal
-      ])
-    ],
-    length:block.length
-  };
-}
-
-/* ===================================
-   NÚMEROS ASSOCIADOS AO TERMINAL
-   PELO VIZINHO CORRESPONDENTE
-=================================== */
-
-function numbersForTerminal(
-  terminal,
-  side
+function getNeighbor(
+  number,
+  direction
 ){
 
-  return Array.from(
-    {length:37},
-    (_,n)=>n
-  ).filter(n=>{
+  const index=POS.get(number);
 
-    const p=neighbors(n);
+  if(index===undefined){
 
-    return p[side]%10===terminal;
-  });
-}
-
-function terminalNumbers(terminal){
-
-  return Array.from(
-    {length:37},
-    (_,n)=>n
-  ).filter(n=>n%10===terminal);
-}
-
-/* ===================================
-   MEMÓRIA INDIVIDUAL
-   DE CADA TERMINAL
-=================================== */
-
-function createMemory(){
-
-  return Array.from(
-    {length:10},
-    ()=>({
-      hits:[0,0,0,0,0],
-      loss:0,
-      completed:0,
-      pending:0
-    })
-  );
-}
-
-function createSide(){
-
-  return {
-    memory:createMemory(),
-    pending:[],
-    records:[]
-  };
-}
-
-function registerSignal(
-  side,
-  pattern,
-  index,
-  number
-){
-
-  if(!pattern)return;
-
-  for(const terminal of pattern.targets){
-
-    const signal={
-      origin:index,
-      number,
-      terminal,
-      block:[...pattern.block],
-      age:0,
-      result:null
-    };
-
-    side.pending.push(signal);
-
-    side.records.push(signal);
-
-    side.memory[terminal].pending++;
-  }
-}
-
-/* ===================================
-   ACOMPANHAMENTO DE CINCO GIROS
-
-   Cada terminal possui sua própria
-   memória independente.
-
-   Um acerto do terminal 7 não encerra
-   a memória do terminal 1.
-=================================== */
-
-function updateMemory(
-  side,
-  currentTerminal,
-  index
-){
-
-  const remaining=[];
-
-  for(const signal of side.pending){
-
-    const age=index-signal.origin;
-
-    signal.age=age;
-
-    if(age<=0){
-
-      remaining.push(signal);
-
-      continue;
-    }
-
-    const memory=
-      side.memory[signal.terminal];
-
-    if(
-      age<=5&&
-      currentTerminal===signal.terminal
-    ){
-
-      signal.result=age;
-
-      memory.hits[age-1]++;
-
-      memory.completed++;
-
-      memory.pending--;
-
-      continue;
-    }
-
-    if(age>=5){
-
-      signal.result='LOSS';
-
-      memory.loss++;
-
-      memory.completed++;
-
-      memory.pending--;
-
-      continue;
-    }
-
-    remaining.push(signal);
-  }
-
-  side.pending=remaining;
-}
-
-/* ===================================
-   ANÁLISE AUTOMÁTICA DO HISTÓRICO
-
-   Processamento cronológico.
-   Sem consultar resultados futuros.
-=================================== */
-
-function analyzeHistory(history){
-
-  const points=terminalData(history);
-
-  const left=createSide();
-
-  const right=createSide();
-
-  const lv=[];
-  const rv=[];
-
-  let leftPattern=null;
-  let rightPattern=null;
-
-  for(let i=0;i<points.length;i++){
-
-    const p=points[i];
-
-    updateMemory(
-      left,
-      p.leftTerminal,
-      i
-    );
-
-    updateMemory(
-      right,
-      p.rightTerminal,
-      i
-    );
-
-    lv.push(p.leftTerminal);
-
-    rv.push(p.rightTerminal);
-
-    leftPattern=detectBlock(lv);
-
-    rightPattern=detectBlock(rv);
-
-    registerSignal(
-      left,
-      leftPattern,
-      i,
-      p.number
-    );
-
-    registerSignal(
-      right,
-      rightPattern,
-      i,
-      p.number
+    throw Error(
+      'Número inválido.'
     );
   }
 
-  /*
-    Para comparar as cinco casas
-    igualmente, somente indicações
-    com cinco giros disponíveis
-    entram na frequência histórica.
-  */
+  const step=
+    direction==='clockwise'
+    ?1
+    :-1;
 
-  function matureMemory(side){
-
-    const memory=createMemory();
-
-    for(const signal of side.records){
-
-      const m=memory[signal.terminal];
-
-      const available=
-        points.length-1-signal.origin;
-
-      if(available<5){
-
-        m.pending++;
-
-        continue;
-      }
-
-      m.completed++;
-
-      if(
-        Number.isInteger(signal.result)&&
-        signal.result>=1&&
-        signal.result<=5
-      ){
-
-        m.hits[signal.result-1]++;
-
-      }else{
-
-        m.loss++;
-      }
-    }
-
-    return memory;
-  }
-
-  const leftMemory=matureMemory(left);
-
-  const rightMemory=matureMemory(right);
-
-  const common=
-    leftPattern&&rightPattern
-    ?leftPattern.targets.filter(
-      t=>rightPattern.targets.includes(t)
-    )
-    :[];
-
-  return {
-    points,
-    leftPattern,
-    rightPattern,
-    leftMemory,
-    rightMemory,
-    leftRecords:left.records,
-    rightRecords:right.records,
-    common
-  };
+  return WHEEL[
+    (index+step+37)%37
+  ];
 }
 
 /* ===================================
-   CASA MAIS FREQUENTE
-   POR TERMINAL INDIVIDUAL
+   GEOMETRIA INDEPENDENTE
+
+   Cada lado pode utilizar qualquer
+   um dos dois sentidos físicos.
 =================================== */
 
-function bestHouse(memory,terminal){
-
-  const m=memory[terminal];
-
-  if(!m||!m.completed){
-
-    return {
-      label:'Sem dados',
-      houses:[]
-    };
-  }
-
-  const max=Math.max(...m.hits);
-
-  if(max===0){
-
-    return {
-      label:'Sem acertos no histórico',
-      houses:[]
-    };
-  }
-
-  const houses=m.hits
-    .map((n,i)=>n===max?i+1:null)
-    .filter(n=>n!==null);
-
-  return {
-    label:houses
-      .map(n=>HOUSES[n-1])
-      .join(' / '),
-    houses
-  };
-}
-
-/* ===================================
-   TIMELINE DE VIZINHOS
-=================================== */
-
-function neighborTimeline(
+function terminalData(
   history,
-  limit=15
+  leftDirection,
+  rightDirection
 ){
 
-  const rows=history
-    .slice(-limit)
-    .reverse()
-    .map(neighbors);
+  return history.map(number=>{
 
-  rows.forEach((p,i)=>{
+    const left=getNeighbor(
+      number,
+      leftDirection
+    );
 
-    p.leftSign=
-      i+1<rows.length
-      ?Math.sign(
-        p.left-rows[i+1].left
-      )
-      :null;
+    const right=getNeighbor(
+      number,
+      rightDirection
+    );
 
-    p.rightSign=
-      i+1<rows.length
-      ?Math.sign(
-        p.right-rows[i+1].right
-      )
-      :null;
+    return {
+      number,
+      left,
+      right,
+      leftTerminal:left%10,
+      rightTerminal:right%10
+    };
   });
-
-  return rows;
 }
 
 /* ===================================
@@ -538,9 +164,13 @@ function install(){
     'vitoria-radar'
   );
 
-  if(old)old.remove();
+  if(old){
 
-  const host=document.createElement('div');
+    old.remove();
+  }
+
+  const host=
+    document.createElement('div');
 
   host.id='vitoria-radar';
 
@@ -552,25 +182,43 @@ function install(){
 
   document.body.appendChild(host);
 
-  const $=id=>root.getElementById(id);
+  const $=id=>
+    root.getElementById(id);
 
   let state={
+
     seed:[],
+
     manual:[],
-    graphWindow:14
+
+    graphWindow:14,
+
+    leftDirection:
+      'counterclockwise',
+
+    rightDirection:
+      'clockwise'
   };
 
   const history=()=>
-    state.seed.concat(state.manual);
+    state.seed.concat(
+      state.manual
+    );
 
   const status=text=>{
+
     $('status').textContent=text;
   };
+
+  /* =================================
+     RECUPERAÇÃO DO HISTÓRICO
+  ================================= */
 
   try{
 
     const saved=JSON.parse(
-      localStorage.getItem(KEY)||'null'
+      localStorage.getItem(KEY)||
+      'null'
     );
 
     if(
@@ -582,23 +230,44 @@ function install(){
     ){
 
       state={
+
         seed:saved.seed,
+
         manual:saved.manual,
+
         graphWindow:
-          [6,8,10,14,20,30].includes(
+          WINDOWS.includes(
             saved.graphWindow
           )
           ?saved.graphWindow
-          :14
+          :14,
+
+        leftDirection:
+          validDirection(
+            saved.leftDirection
+          )
+          ?saved.leftDirection
+          :'counterclockwise',
+
+        rightDirection:
+          validDirection(
+            saved.rightDirection
+          )
+          ?saved.rightDirection
+          :'clockwise'
       };
     }
 
-  }catch(e){
+  }catch(error){
 
     status(
       'Histórico anterior indisponível.'
     );
   }
+
+  /* =================================
+     SALVAMENTO AUTOMÁTICO
+  ================================= */
 
   function commit(){
 
@@ -607,7 +276,8 @@ function install(){
     try{
 
       const old=JSON.parse(
-        localStorage.getItem(KEY)||'{}'
+        localStorage.getItem(KEY)||
+        '{}'
       );
 
       localStorage.setItem(
@@ -618,9 +288,10 @@ function install(){
         })
       );
 
-    }catch(e){
+    }catch(error){
 
-      warning='Sessão em memória.';
+      warning=
+        'Sessão em memória.';
     }
 
     render();
@@ -629,252 +300,32 @@ function install(){
   }
 
   /* =================================
-     INDICAÇÃO SIMPLES
-     TERMINAL + CASA + VIZINHO
-  ================================= */
-
-  function renderPattern(
-    target,
-    pattern,
-    memory,
-    side
-  ){
-
-    const stroke=
-      side==='left'?LEFT:RIGHT;
-
-    const sideName=
-      side==='left'
-      ?'Vizinho esquerdo'
-      :'Vizinho direito';
-
-    if(!pattern){
-
-      $(target).innerHTML=`
-        <div class="waiting">
-          <b>AGUARDANDO BLOCO</b>
-          <small>Sem padrão geométrico</small>
-        </div>
-      `;
-
-      return;
-    }
-
-    const block=pattern.block
-      .map(n=>`
-        <span
-          class="terminal-ball"
-          style="color:${stroke};
-          border-color:${stroke}"
-        >${n}</span>
-      `)
-      .join(
-        '<span class="arrow">→</span>'
-      );
-
-    const indications=
-      pattern.targets.map(terminal=>{
-
-        const best=bestHouse(
-          memory,
-          terminal
-        );
-
-        const actualNumbers=
-          numbersForTerminal(
-            terminal,
-            side
-          );
-
-        const neighborsList=
-          terminalNumbers(terminal);
-
-        return `
-          <div class="indication">
-
-            <small>
-              TERMINAL ${terminal}
-            </small>
-
-            <div
-              class="house"
-              style="color:${stroke}"
-            >
-              ${best.label}
-            </div>
-
-            <small>
-              ${sideName}
-            </small>
-
-            <div class="neighbor-numbers">
-              ${neighborsList.join(' · ')}
-            </div>
-
-            <small>
-              Números correspondentes
-            </small>
-
-            <div class="result-balls">
-              ${actualNumbers.map(ball).join('')}
-            </div>
-
-          </div>
-        `;
-
-      }).join('');
-
-    $(target).innerHTML=`
-
-      <div class="tags">
-
-        <span>${pattern.parity}</span>
-
-        <span>SALTO ${pattern.jump}</span>
-
-      </div>
-
-      <div class="direction">
-        ${pattern.direction}
-      </div>
-
-      <div class="block">
-        ${block}
-      </div>
-
-      <div class="projection-grid">
-
-        <div>
-
-          <small>CONTINUIDADE</small>
-
-          <strong style="color:${stroke}">
-            ${pattern.continuation}
-          </strong>
-
-        </div>
-
-        <div>
-
-          <small>RETORNO</small>
-
-          <strong style="color:${stroke}">
-            ${pattern.returnTerminal}
-          </strong>
-
-        </div>
-
-      </div>
-
-      <div class="projection">
-
-        <small>PROJEÇÃO GEOMÉTRICA</small>
-
-        <strong style="color:${stroke}">
-          ${pattern.targets.join(' · ')}
-        </strong>
-
-      </div>
-
-      ${indications}
-    `;
-  }
-
-  /* =================================
-     CONFLUÊNCIA BILATERAL
-
-     Exibe apenas terminais comuns
-     e suas casas em cada lado.
-  ================================= */
-
-  function renderConfluence(data){
-
-    if(!data.common.length){
-
-      $('confluence').innerHTML=`
-        <div class="waiting compact">
-          Sem terminais em comum
-        </div>
-      `;
-
-      return;
-    }
-
-    $('confluence').innerHTML=
-      data.common.map(t=>{
-
-        const l=bestHouse(
-          data.leftMemory,
-          t
-        );
-
-        const r=bestHouse(
-          data.rightMemory,
-          t
-        );
-
-        return `
-
-          <div class="common-card">
-
-            <strong class="common-terminal">
-              Terminal ${t}
-            </strong>
-
-            <div class="common-row">
-
-              <div>
-
-                <small style="color:${LEFT}">
-                  ESQUERDO
-                </small>
-
-                <b>${l.label}</b>
-
-              </div>
-
-              <div>
-
-                <small style="color:${RIGHT}">
-                  DIREITO
-                </small>
-
-                <b>${r.label}</b>
-
-              </div>
-
-            </div>
-
-          </div>
-        `;
-
-      }).join('');
-  }
-
-  /* =================================
-     GRÁFICOS INDIVIDUAIS
+     GRÁFICO DOS TERMINAIS
   ================================= */
 
   function renderGraph(
     target,
     points,
-    side,
-    pattern
+    side
   ){
 
     if(!points.length){
 
       $(target).innerHTML=`
-        <p class="waiting">
-          Aguardando histórico.
-        </p>
+
+        <div class="empty">
+          Aguardando histórico
+        </div>
+
       `;
 
       return;
     }
 
     const stroke=
-      side==='left'?LEFT:RIGHT;
+      side==='left'
+      ?LEFT
+      :RIGHT;
 
     const field=
       side==='left'
@@ -882,153 +333,156 @@ function install(){
       :'rightTerminal';
 
     const width=350;
-    const height=245;
+    const height=265;
 
-    const pad=20;
-    const top=26;
-    const bottom=202;
+    const padLeft=23;
+    const padRight=17;
+
+    const top=28;
+    const bottom=210;
 
     const x=i=>
       points.length===1
       ?width/2
-      :pad+i*(width-2*pad)/
+      :padLeft+
+        i*(width-padLeft-padRight)/
         (points.length-1);
 
     const y=t=>
       bottom-t*(bottom-top)/9;
+
+    /* Linhas horizontais 0 a 9 */
 
     const grid=Array.from(
       {length:10},
       (_,t)=>`
 
         <line
-          x1="${pad}"
-          x2="${width-pad}"
+          x1="${padLeft}"
+          x2="${width-padRight}"
           y1="${y(t)}"
           y2="${y(t)}"
           stroke="#655477"
-          opacity=".25"
+          stroke-width="1"
+          opacity=".28"
         />
 
         <text
-          x="4"
+          x="7"
           y="${y(t)+4}"
-          fill="#9f93b8"
-          font-size="10"
+          font-size="11"
+          fill="#a49bb9"
         >${t}</text>
 
       `
     ).join('');
 
-    const guides=points.map((p,i)=>`
+    /* Linhas verticais dos giros */
 
-      <line
-        x1="${x(i)}"
-        x2="${x(i)}"
-        y1="${top}"
-        y2="${bottom}"
-        stroke="#655477"
-        opacity=".12"
-      />
+    const guides=points.map(
+      (p,i)=>`
 
-    `).join('');
-
-    const coords=points.map(
-      (p,i)=>`${x(i)},${y(p[field])}`
-    ).join(' ');
-
-    let highlight='';
-
-    if(pattern){
-
-      const start=Math.max(
-        0,
-        points.length-pattern.length
-      );
-
-      const blockCoords=points
-        .slice(start)
-        .map((p,i)=>
-          `${x(start+i)},${y(p[field])}`
-        ).join(' ');
-
-      highlight=`
-
-        <polyline
-          points="${blockCoords}"
-          fill="none"
-          stroke="${stroke}"
-          stroke-width="12"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          opacity=".18"
+        <line
+          x1="${x(i)}"
+          x2="${x(i)}"
+          y1="${top}"
+          y2="${bottom}"
+          stroke="#655477"
+          opacity=".14"
         />
 
-      `;
-    }
+      `
+    ).join('');
 
-    const marks=points.map((p,i)=>{
+    /* Linha geométrica */
 
-      const latest=
-        i===points.length-1;
+    const coords=points.map(
+      (p,i)=>
+        `${x(i)},${y(p[field])}`
+    ).join(' ');
 
-      const active=
-        pattern&&
-        i>=points.length-pattern.length;
+    /* Pontos e resultados */
 
-      return `
+    const marks=points.map(
+      (p,i)=>{
 
-        <g>
+        const latest=
+          i===points.length-1;
 
-          <title>
-            Saiu: ${p.number}
-            | Vizinho: ${p[side]}
-            | Terminal: ${p[field]}
-          </title>
+        const fontSize=
+          points.length>20
+          ?11
+          :points.length>14
+          ?13
+          :16;
 
-          ${
-            latest||active
-            ?`
-              <circle
-                cx="${x(i)}"
-                cy="${y(p[field])}"
-                r="9"
-                fill="${stroke}"
-                opacity=".20"
-              />
-            `
-            :''
-          }
+        return `
 
-          <circle
-            cx="${x(i)}"
-            cy="${y(p[field])}"
-            r="${latest?5.5:4}"
-            fill="${stroke}"
-          />
+          <g>
 
-          <text
-            x="${x(i)}"
-            y="${y(p[field])-10}"
-            text-anchor="middle"
-            font-size="16"
-            font-weight="700"
-            fill="${stroke}"
-          >${p[field]}</text>
+            <title>
+              Resultado: ${p.number}
+              | Vizinho: ${p[side]}
+              | Terminal: ${p[field]}
+            </title>
 
-          <text
-            x="${x(i)}"
-            y="${height-10}"
-            text-anchor="middle"
-            font-size="12"
-            fill="#b3a8c7"
-          >${p.number}</text>
+            ${
+              latest
+              ?`
 
-        </g>
+                <circle
+                  cx="${x(i)}"
+                  cy="${y(p[field])}"
+                  r="10"
+                  fill="${stroke}"
+                  opacity=".20"
+                />
 
-      `;
+              `
+              :''
+            }
 
-    }).join('');
+            <circle
+              cx="${x(i)}"
+              cy="${y(p[field])}"
+              r="${latest?5.5:3.5}"
+              fill="${stroke}"
+            />
+
+            <text
+              x="${x(i)}"
+              y="${y(p[field])-9}"
+              text-anchor="middle"
+              font-size="${fontSize}"
+              font-weight="700"
+              fill="${stroke}"
+            >${p[field]}</text>
+
+            <text
+              x="${x(i)}"
+              y="232"
+              text-anchor="middle"
+              font-size="${
+                points.length>20?9:11
+              }"
+              fill="${stroke}"
+            >${p[side]}</text>
+
+            <text
+              x="${x(i)}"
+              y="253"
+              text-anchor="middle"
+              font-size="${
+                points.length>20?9:12
+              }"
+              fill="#e1d9ef"
+            >${p.number}</text>
+
+          </g>
+
+        `;
+      }
+    ).join('');
 
     $(target).innerHTML=`
 
@@ -1040,8 +494,6 @@ function install(){
         ${grid}
 
         ${guides}
-
-        ${highlight}
 
         <polyline
           points="${coords}"
@@ -1060,95 +512,78 @@ function install(){
         class="sequence"
         style="color:${stroke}"
       >
-        ${points.map(p=>p[field]).join(' · ')}
+
+        ${points.map(
+          p=>p[field]
+        ).join(' · ')}
+
       </div>
 
     `;
   }
 
   /* =================================
-     TIMELINE
+     LINHA DO TEMPO
+
+     Somente números sorteados.
+     Mais recente primeiro.
   ================================= */
 
-  function renderTimeline(history){
+  function renderTimeline(h){
 
-    const rows=neighborTimeline(
-      history,
-      15
-    );
+    const recent=h
+      .slice(-state.graphWindow)
+      .reverse();
 
-    const arrow=sign=>
-      sign===null?'':
-      sign>0?'↑':
-      sign<0?'↓':'=';
+    $('timeline').innerHTML=
 
-    const signClass=sign=>
-      sign>0?'up':
-      sign<0?'down':'';
+      recent.length
 
-    $('timeline').innerHTML=`
+      ?recent.map((n,i)=>`
 
-      <div class="timeline-header">
-
-        <span>Esquerdo</span>
-
-        <span>Saiu</span>
-
-        <span>Direito</span>
-
-      </div>
-
-      ${rows.map((p,i)=>`
-
-        <div class="timeline-row
+        <div class="timeline-item
           ${i===0?'newest':''}">
 
-          ${ball(p.left)}
+          ${ball(n)}
 
-          <span
-            class="sign ${signClass(p.leftSign)}"
-          >
-            ${arrow(p.leftSign)}
-          </span>
-
-          ${ball(p.number)}
-
-          <span
-            class="sign ${signClass(p.rightSign)}"
-          >
-            ${arrow(p.rightSign)}
-          </span>
-
-          ${ball(p.right)}
+          <small>
+            ${i===0?'Atual':i}
+          </small>
 
         </div>
 
-      `).join('')}
+      `).join('')
 
-    `;
+      :`
+
+        <div class="empty">
+          Nenhum resultado inserido.
+        </div>
+
+      `;
   }
 
   /* =================================
-     ATUALIZAÇÃO AUTOMÁTICA
+     ATUALIZAÇÃO GERAL
   ================================= */
 
   function render(){
 
     const h=history();
 
-    const data=analyzeHistory(h);
+    const points=terminalData(
+      h.slice(-state.graphWindow),
+      state.leftDirection,
+      state.rightDirection
+    );
 
-    $('total').textContent=h.length;
+    $('total').textContent=
+      h.length;
 
     $('last').innerHTML=
       h.length
       ?ball(h.at(-1))
       :'—';
-
-    $('numbers').innerHTML=
-      h.slice(-14)
-        .map(ball)
-        .join('');
 
     $('undo').disabled=
       !state.manual.length;
@@ -1156,63 +591,57 @@ function install(){
     $('graph-window').value=
       String(state.graphWindow);
 
-    renderPattern(
-      'pattern-left',
-      data.leftPattern,
-      data.leftMemory,
-      'left'
-    );
+    $('left-direction').value=
+      state.leftDirection;
 
-    renderPattern(
-      'pattern-right',
-      data.rightPattern,
-      data.rightMemory,
-      'right'
-    );
-
-    renderConfluence(data);
-
-    const points=data.points.slice(
-      -state.graphWindow
-    );
+    $('right-direction').value=
+      state.rightDirection;
 
     renderGraph(
       'graph-left',
       points,
-      'left',
-      data.leftPattern
+      'left'
     );
 
     renderGraph(
       'graph-right',
       points,
-      'right',
-      data.rightPattern
+      'right'
     );
 
-    const last=points.at(-1);
+    const latest=points.at(-1);
 
     $('last-left').textContent=
-      last?.leftTerminal??'—';
+      latest?.leftTerminal??'—';
 
     $('last-right').textContent=
-      last?.rightTerminal??'—';
+      latest?.rightTerminal??'—';
 
     $('neighbor-left').textContent=
-      last
-      ?'Vizinho '+last.left
+      latest
+      ?'Vizinho '+latest.left
       :'—';
 
     $('neighbor-right').textContent=
-      last
-      ?'Vizinho '+last.right
+      latest
+      ?'Vizinho '+latest.right
       :'—';
+
+    $('left-sense').textContent=
+      state.leftDirection==='clockwise'
+      ?'↷ Sentido horário'
+      :'↶ Sentido anti-horário';
+
+    $('right-sense').textContent=
+      state.rightDirection==='clockwise'
+      ?'↷ Sentido horário'
+      :'↶ Sentido anti-horário';
 
     renderTimeline(h);
   }
 
   /* =================================
-     TECLADO
+     TECLADO 0 A 36
   ================================= */
 
   for(let n=0;n<=36;n++){
@@ -1240,7 +669,7 @@ function install(){
   }
 
   /* =================================
-     IMPORTAÇÃO DO HISTÓRICO
+     IMPORTAR HISTÓRICO
   ================================= */
 
   $('import').addEventListener(
@@ -1264,7 +693,7 @@ function install(){
 
         status(
           seed.length+
-          ' resultados analisados.'
+          ' resultados importados.'
         );
 
       }catch(error){
@@ -1273,6 +702,10 @@ function install(){
       }
     }
   );
+
+  /* =================================
+     EXEMPLO
+  ================================= */
 
   $('sample').addEventListener(
     'click',
@@ -1294,9 +727,15 @@ function install(){
 
       commit();
 
-      status('Exemplo: 72 resultados.');
+      status(
+        'Exemplo: 72 resultados.'
+      );
     }
   );
+
+  /* =================================
+     APAGAR ÚLTIMO
+  ================================= */
 
   $('undo').addEventListener(
     'click',
@@ -1311,17 +750,95 @@ function install(){
     }
   );
 
+  /* =================================
+     QUANTIDADE DE GIROS VISÍVEIS
+  ================================= */
+
   $('graph-window').addEventListener(
     'change',
     ()=>{
 
-      state.graphWindow=Number(
+      const value=Number(
         $('graph-window').value
+      );
+
+      if(WINDOWS.includes(value)){
+
+        state.graphWindow=value;
+
+        commit();
+      }
+    }
+  );
+
+  /* =================================
+     SENTIDO DO LADO ESQUERDO
+  ================================= */
+
+  $('left-direction').addEventListener(
+    'change',
+    ()=>{
+
+      const direction=
+        $('left-direction').value;
+
+      if(validDirection(direction)){
+
+        state.leftDirection=direction;
+
+        commit();
+      }
+    }
+  );
+
+  /* =================================
+     SENTIDO DO LADO DIREITO
+  ================================= */
+
+  $('right-direction').addEventListener(
+    'change',
+    ()=>{
+
+      const direction=
+        $('right-direction').value;
+
+      if(validDirection(direction)){
+
+        state.rightDirection=direction;
+
+        commit();
+      }
+    }
+  );
+
+  /* =================================
+     INVERTER OS DOIS SENTIDOS
+  ================================= */
+
+  $('invert').addEventListener(
+    'click',
+    ()=>{
+
+      const invert=d=>
+        d==='clockwise'
+        ?'counterclockwise'
+        :'clockwise';
+
+      state.leftDirection=invert(
+        state.leftDirection
+      );
+
+      state.rightDirection=invert(
+        state.rightDirection
       );
 
       commit();
     }
   );
+
+  /* =================================
+     COPIAR HISTÓRICO
+  ================================= */
 
   $('export').addEventListener(
     'click',
@@ -1342,9 +859,11 @@ function install(){
         await navigator.clipboard
           .writeText(text);
 
-        status('Histórico copiado.');
+        status(
+          'Histórico copiado.'
+        );
 
-      }catch(e){
+      }catch(error){
 
         status(
           'Histórico selecionado para copiar.'
@@ -1386,7 +905,7 @@ const VIEW=`
 }
 
 main{
-  max-width:900px;
+  max-width:950px;
   margin:auto;
   padding:10px;
 }
@@ -1417,8 +936,8 @@ h2{
 }
 
 h3{
-  margin:4px 0 12px;
-  font-size:11px;
+  margin:5px 0 10px;
+  font-size:12px;
   text-align:center;
 }
 
@@ -1496,25 +1015,18 @@ textarea{
 }
 
 #status{
-  min-height:20px;
+  min-height:18px;
   font-size:11px;
   color:#d5b9ff;
-  margin:8px 0;
-}
-
-.numbers{
-  display:flex;
-  flex-wrap:wrap;
-  gap:5px;
-  min-height:30px;
+  margin:7px 0;
 }
 
 .ball{
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  width:28px;
-  height:28px;
+  width:29px;
+  height:29px;
   border:1px solid #665c7b;
   border-radius:50%;
   font-size:12px;
@@ -1537,12 +1049,14 @@ textarea{
   border-color:#22ac8c;
 }
 
+/* TECLADO */
+
 .keys{
   display:grid;
   grid-template-columns:
     repeat(7,minmax(0,1fr));
   gap:5px;
-  margin-top:12px;
+  margin-top:10px;
 }
 
 .keys button{
@@ -1552,14 +1066,17 @@ textarea{
   font-weight:700;
 }
 
+/* RESULTADO ATUAL */
+
 .stat-row{
   display:grid;
   grid-template-columns:1fr 1fr;
   gap:8px;
+  margin-bottom:10px;
 }
 
 .stat-row>div{
-  padding:9px;
+  padding:8px;
   text-align:center;
   background:#20192f;
   border-radius:8px;
@@ -1568,30 +1085,62 @@ textarea{
 .stat-row strong{
   display:block;
   font-size:24px;
-  margin-top:5px;
+  margin-top:4px;
 }
 
 .stat-row .ball{
-  width:36px;
-  height:36px;
+  width:35px;
+  height:35px;
   font-size:16px;
 }
 
-/* RADAR DE PADRÕES */
+/* LINHA DO TEMPO */
 
-.pattern-grid{
+.timeline{
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px;
+  padding:6px 0;
+}
+
+.timeline-item{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:3px;
+  padding:3px;
+  border-radius:7px;
+}
+
+.timeline-item small{
+  font-size:9px;
+}
+
+.timeline-item.newest{
+  background:#392853;
+  outline:1px solid #a88aff;
+}
+
+.timeline-item.newest small{
+  color:#d7c3ff;
+}
+
+/* GEOMETRIA */
+
+.terminal-charts{
   display:grid;
   grid-template-columns:
     minmax(0,1fr) minmax(0,1fr);
   gap:7px;
 }
 
-.pattern-card{
+.terminal-card{
   min-width:0;
-  padding:9px 5px;
   background:#20192f;
-  border:1px solid #443758;
+  border:1px solid #39304e;
   border-radius:10px;
+  padding:8px 4px;
+  overflow:hidden;
 }
 
 .left-title{
@@ -1602,219 +1151,70 @@ textarea{
   color:#60bdf0;
 }
 
-.tags{
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  gap:4px;
-}
+/* SELETORES DE SENTIDO */
 
-.tags span{
-  background:#352748;
-  border-radius:5px;
-  padding:4px 6px;
-  font-size:10px;
+.direction-select{
+  display:block;
+  width:100%;
+  min-height:37px;
+  padding:7px 3px;
+  font-size:11px;
   font-weight:700;
+  text-align:center;
+  margin-bottom:8px;
+  background:#130f21;
 }
 
-.direction{
+#left-direction{
+  color:#ffc45e;
+  border-color:#99743b;
+}
+
+#right-direction{
+  color:#60bdf0;
+  border-color:#376e8c;
+}
+
+.sense-label{
+  display:block;
   text-align:center;
   font-size:10px;
-  margin-top:8px;
-  color:#cbbde5;
-}
-
-.block{
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  align-items:center;
-  gap:4px;
-  padding:12px 0;
-}
-
-.terminal-ball{
-  display:inline-flex;
-  justify-content:center;
-  align-items:center;
-  width:29px;
-  height:29px;
-  border:1px solid;
-  border-radius:50%;
-  background:#130f21;
-  font-size:17px;
-  font-weight:750;
-}
-
-.arrow{
-  color:#a49bb9;
-  font-size:11px;
-}
-
-.projection-grid{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:4px;
-}
-
-.projection-grid>div{
-  text-align:center;
-  background:#130f21;
-  border:1px solid #39304e;
-  border-radius:7px;
-  padding:7px 2px;
-}
-
-.projection-grid small{
-  display:block;
-  font-size:8px;
-}
-
-.projection-grid strong{
-  display:block;
-  font-size:27px;
-}
-
-.projection{
-  text-align:center;
-  background:#171124;
-  border-radius:7px;
-  padding:9px 3px;
-  margin-top:7px;
-}
-
-.projection small{
-  display:block;
-  font-size:9px;
-}
-
-.projection strong{
-  display:block;
-  font-size:29px;
-}
-
-/* TERMINAL E CASA */
-
-.indication{
-  background:#130f21;
-  border:1px solid #443758;
-  border-radius:8px;
-  margin-top:8px;
-  padding:10px 4px;
-  text-align:center;
-}
-
-.indication>small{
-  display:block;
-  font-size:10px;
-}
-
-.house{
-  font-size:17px;
-  font-weight:800;
-  line-height:1.4;
-  margin:6px 0 10px;
-}
-
-.neighbor-numbers{
-  font-size:12px;
-  font-weight:650;
-  margin:5px 0 10px;
-}
-
-.result-balls{
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  gap:4px;
-  margin-top:7px;
-}
-
-.result-balls .ball{
-  width:25px;
-  height:25px;
-  font-size:11px;
-}
-
-.waiting{
-  text-align:center;
-  color:#a49bb9;
-  padding:22px 4px;
-  font-size:11px;
-}
-
-.waiting b,
-.waiting small{
-  display:block;
   margin:5px 0;
 }
 
-.waiting.compact{
-  padding:10px 4px;
+#left-sense{
+  color:#ffc45e;
 }
 
-/* CONFLUÊNCIA */
-
-.confluence{
-  background:#130f21;
-  border:1px solid #39304e;
-  border-radius:9px;
-  padding:10px 6px;
-  margin-top:8px;
-  text-align:center;
+#right-sense{
+  color:#60bdf0;
 }
 
-.common-card{
-  padding:10px 4px;
+.graph-controls{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px;
+  margin-bottom:10px;
 }
 
-.common-terminal{
-  display:block;
-  color:#b79cff;
-  font-size:20px;
-  margin-bottom:9px;
+#graph-window{
+  min-height:34px;
+  font-size:11px;
+  padding:5px;
 }
 
-.common-row{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:5px;
+#invert{
+  width:100%;
+  margin-top:9px;
+  min-height:36px;
+  font-size:12px;
+  background:#302344;
+  border-color:#655087;
 }
 
-.common-row>div{
-  background:#20192f;
-  padding:8px 3px;
-  border-radius:7px;
-}
-
-.common-row small{
-  display:block;
-  font-size:10px;
-}
-
-.common-row b{
-  display:block;
-  font-size:14px;
-  margin-top:5px;
-}
-
-/* GEOMETRIA INDIVIDUAL */
-
-.terminal-charts{
-  display:grid;
-  grid-template-columns:
-    minmax(0,1fr) minmax(0,1fr);
-  gap:6px;
-}
-
-.terminal-card{
-  min-width:0;
-  background:#20192f;
-  border:1px solid #39304e;
-  border-radius:10px;
-  padding:6px 3px;
-  overflow:hidden;
-}
+/* SVG */
 
 .terminal-svg{
   display:block;
@@ -1824,17 +1224,17 @@ textarea{
 
 .sequence{
   text-align:center;
-  font-size:10px;
+  font-size:11px;
   font-weight:650;
   line-height:1.8;
-  padding:7px 3px;
+  padding:8px 3px;
   border-top:1px solid #39304e;
   overflow-wrap:anywhere;
 }
 
 .latest-terminal{
   text-align:center;
-  padding:7px 0;
+  padding:8px 0;
 }
 
 .latest-terminal small{
@@ -1844,7 +1244,8 @@ textarea{
 
 .latest-terminal strong{
   display:block;
-  font-size:28px;
+  font-size:30px;
+  line-height:1.3;
 }
 
 #last-left{
@@ -1855,57 +1256,19 @@ textarea{
   color:#60bdf0;
 }
 
-#graph-window{
-  min-height:32px;
-  font-size:11px;
-  padding:5px;
-}
-
-/* TIMELINE */
-
-.timeline-header{
-  display:grid;
-  grid-template-columns:1fr 1fr 1fr;
-  text-align:center;
-  color:#a49bb9;
-  font-size:11px;
-  margin-bottom:7px;
-}
-
-.timeline-row{
-  display:grid;
-  grid-template-columns:
-    1fr .5fr 1fr .5fr 1fr;
-  justify-items:center;
-  align-items:center;
-  min-height:40px;
-  border-bottom:1px solid #30263f;
-}
-
-.timeline-row.newest{
-  background:#2b1f42;
-  border-radius:6px;
-}
-
-.sign{
-  font-size:17px;
-  font-weight:700;
-}
-
-.up{
-  color:#60bdf0;
-}
-
-.down{
-  color:#ffc45e;
-}
-
 .note{
   color:#a49bb9;
   font-size:10px;
-  line-height:1.6;
+  line-height:1.7;
   text-align:center;
   margin:8px 0 0;
+}
+
+.empty{
+  color:#a49bb9;
+  font-size:11px;
+  text-align:center;
+  padding:25px 4px;
 }
 
 @media(max-width:600px){
@@ -1918,19 +1281,23 @@ textarea{
     padding:9px;
   }
 
-  .pattern-grid{
+  .terminal-charts{
     gap:5px;
   }
 
-  .pattern-card{
-    padding:8px 4px;
-  }
-
-  .house{
-    font-size:15px;
+  .terminal-card{
+    padding:6px 2px;
   }
 
   .terminal-card h3{
+    font-size:10px;
+  }
+
+  .direction-select{
+    font-size:10px;
+  }
+
+  .sequence{
     font-size:10px;
   }
 
@@ -1945,11 +1312,11 @@ textarea{
   <div>
 
     <h1>
-      Vitória <span>Radar V4</span>
+      Vitória <span>Radar V5</span>
     </h1>
 
     <p>
-      Geometria · Memória de cinco giros
+      Geometria dos terminais
     </p>
 
   </div>
@@ -1960,13 +1327,13 @@ textarea{
 
 </header>
 
-<!-- HISTÓRICO E TECLADO -->
+<!-- IMPORTAÇÃO -->
 
 <section class="panel">
 
   <div class="panel-head">
 
-    <h2>Histórico</h2>
+    <h2>Importar histórico</h2>
 
     <button id="sample">
       Exemplo
@@ -2017,21 +1384,7 @@ textarea{
 
   <div id="status"></div>
 
-  <div
-    id="numbers"
-    class="numbers"
-  ></div>
-
-  <div
-    id="keys"
-    class="keys"
-  ></div>
-
-</section>
-
-<!-- RESULTADO -->
-
-<section class="panel">
+  <!-- RESULTADO -->
 
   <div class="stat-row">
 
@@ -2053,84 +1406,67 @@ textarea{
 
   </div>
 
+  <!-- TECLADO -->
+
+  <div
+    id="keys"
+    class="keys"
+  ></div>
+
 </section>
 
-<!-- RADAR -->
+<!-- LINHA DO TEMPO DOS RESULTADOS -->
 
 <section class="panel">
 
   <div class="panel-head">
 
-    <h2>Radar de padrões</h2>
+    <h2>Linha do tempo</h2>
 
-    <small>Saltos 2 e 4</small>
-
-  </div>
-
-  <div class="pattern-grid">
-
-    <div class="pattern-card">
-
-      <h3 class="left-title">
-        LADO ESQUERDO
-      </h3>
-
-      <div id="pattern-left"></div>
-
-    </div>
-
-    <div class="pattern-card">
-
-      <h3 class="right-title">
-        LADO DIREITO
-      </h3>
-
-      <div id="pattern-right"></div>
-
-    </div>
+    <small>Recente → Antigo</small>
 
   </div>
 
-  <div class="confluence">
-
-    <h2>Confluência bilateral</h2>
-
-    <div id="confluence"></div>
-
-  </div>
-
-  <p class="note">
-    Casa indicada: maior frequência histórica
-    do primeiro acerto do terminal
-    dentro de cinco giros.
-    Não representa previsão garantida.
-  </p>
+  <div
+    id="timeline"
+    class="timeline"
+  ></div>
 
 </section>
 
-<!-- GRÁFICOS INDIVIDUAIS -->
+<!-- GEOMETRIA DOS TERMINAIS -->
 
 <section class="panel">
 
-  <div class="panel-head">
+  <div class="graph-controls">
 
     <h2>Geometria dos terminais</h2>
 
     <select id="graph-window">
 
-      <option value="6">6 giros</option>
+      <option value="6">
+        6 giros
+      </option>
 
-      <option value="8">8 giros</option>
+      <option value="8">
+        8 giros
+      </option>
 
-      <option value="10">10 giros</option>
+      <option value="10">
+        10 giros
+      </option>
 
       <option value="14" selected>
         14 giros
       </option>
 
-      <option value="20">20 giros</option>
+      <option value="20">
+        20 giros
+      </option>
 
-      <option value="30">30 giros</option>
+      <option value="30">
+        30 giros
+      </option>
 
     </select>
 
@@ -2138,11 +1474,33 @@ textarea{
 
   <div class="terminal-charts">
 
+    <!-- LADO ESQUERDO -->
+
     <div class="terminal-card">
 
       <h3 class="left-title">
         LADO ESQUERDO
       </h3>
+
+      <select
+        id="left-direction"
+        class="direction-select"
+      >
+
+        <option value="counterclockwise">
+          ↶ Anti-horário
+        </option>
+
+        <option value="clockwise">
+          ↷ Horário
+        </option>
+
+      </select>
+
+      <small
+        id="left-sense"
+        class="sense-label"
+      ></small>
 
       <div id="graph-left"></div>
 
@@ -2150,7 +1508,9 @@ textarea{
 
         <small>Último terminal</small>
 
-        <strong id="last-left">—</strong>
+        <strong id="last-left">
+          —
+        </strong>
 
         <small id="neighbor-left"></small>
 
@@ -2158,11 +1518,33 @@ textarea{
 
     </div>
 
+    <!-- LADO DIREITO -->
+
     <div class="terminal-card">
 
       <h3 class="right-title">
         LADO DIREITO
       </h3>
+
+      <select
+        id="right-direction"
+        class="direction-select"
+      >
+
+        <option value="clockwise">
+          ↷ Horário
+        </option>
+
+        <option value="counterclockwise">
+          ↶ Anti-horário
+        </option>
+
+      </select>
+
+      <small
+        id="right-sense"
+        class="sense-label"
+      ></small>
 
       <div id="graph-right"></div>
 
@@ -2170,7 +1552,9 @@ textarea{
 
         <small>Último terminal</small>
 
-        <strong id="last-right">—</strong>
+        <strong id="last-right">
+          —
+        </strong>
 
         <small id="neighbor-right"></small>
 
@@ -2180,26 +1564,21 @@ textarea{
 
   </div>
 
+  <button id="invert">
+    ↔ Inverter os dois sentidos
+  </button>
+
   <p class="note">
-    Antigo → Recente.
-    Números inferiores: resultados sorteados.
+
+    Gráficos: antigo → recente.<br>
+
+    Pontos: terminais dos vizinhos.<br>
+
+    Primeira linha inferior: vizinhos.<br>
+
+    Segunda linha inferior: resultados sorteados.
+
   </p>
-
-</section>
-
-<!-- TIMELINE -->
-
-<section class="panel">
-
-  <div class="panel-head">
-
-    <h2>Timeline de vizinhos</h2>
-
-    <small>15 últimos</small>
-
-  </div>
-
-  <div id="timeline"></div>
 
 </section>
 
@@ -2214,15 +1593,9 @@ if(
 
   module.exports={
     WHEEL,
-    neighbors,
-    terminalData,
-    circularStep,
-    detectBlock,
-    analyzeHistory,
-    bestHouse,
-    numbersForTerminal,
-    terminalNumbers,
-    neighborTimeline
+    parse,
+    getNeighbor,
+    terminalData
   };
 }
 
